@@ -103,6 +103,7 @@ test_*.jpg
 
 # Coverage
 htmlcov/
+coverage/
 .coverage
 .coverage.*
 
