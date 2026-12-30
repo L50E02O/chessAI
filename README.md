@@ -27,8 +27,7 @@
 
 | Layer | Technologies |
 |---|---|
-| **Backend (Primary — Rust)** | Rust (`edition 2021`), Axum 0.8, Tokio, `shakmaty 0.27`, `reqwest 0.12`, `image 0.25`, `tower-http`, Stockfish UCI |
-| **Backend (Legacy Python)** | FastAPI, OpenCV, `python-chess` (preserved in `chess-vision-fast/backend/` for reference) |
+| **Backend (Rust)** | Rust (`edition 2021`), Axum 0.8, Tokio, `shakmaty 0.27`, `reqwest 0.12`, `image 0.25`, `tower-http`, Stockfish UCI |
 | **Frontend** | React 18, Vite 5, Tailwind CSS 3, `chess.js 1.4`, **Bun 1.3.5** (locked package manager) |
 | **QA & Automation** | Rust `cargo test`, Vitest + Testing Library + v8 coverage, Playwright E2E, Playwright MCP, ESLint |
 | **CI/CD** | GitHub Actions (`.github/workflows/ci.yml`) |
@@ -68,24 +67,24 @@ flowchart LR
 ### Prerequisites
 - **Rust** (`rustup` / `cargo` 1.80+)
 - **Bun** (`1.3.5` — required and enforced by `scripts/enforce-bun.mjs`; `npm`, `yarn`, and `pnpm` are blocked)
-- **Stockfish** binary (available in `PATH`, via `STOCKFISH_PATH`, or at `chess-vision-fast/backend/app/bin/stockfish.exe`)
+- **Stockfish** binary (available in `PATH`, via `STOCKFISH_PATH`, or at `chessAI/backend/bin/stockfish.exe`)
 
 ### 1. Backend (Rust)
 ```bash
-cd chess-vision-fast/backend-rust
+cd chessAI/backend
 cp .env.example .env
 cargo run
 ```
 On Windows with GNU toolchain:
 ```powershell
-cd chess-vision-fast\backend-rust
+cd chessAI\backend
 cargo +stable-x86_64-pc-windows-gnu run
 ```
 Backend runs at `http://localhost:8000` (`GET /health` verifies status).
 
 ### 2. Frontend (Bun — Locked)
 ```bash
-cd chess-vision-fast/frontend
+cd chessAI/frontend
 bun install --frozen-lockfile
 bun run dev
 ```
@@ -97,14 +96,14 @@ Frontend runs at `http://localhost:5173`.
 
 ## Configuration & Security (BYOK)
 
-### Backend Environment Variables (`chess-vision-fast/backend-rust/.env.example`)
+### Backend Environment Variables (`chessAI/backend/.env.example`)
 - `PORT=8000`
-- `STOCKFISH_PATH=` (optional override; auto-detects `app/bin/stockfish.exe` or `PATH`)
+- `STOCKFISH_PATH=` (optional override; auto-detects `bin/stockfish.exe` or `PATH`)
 - `STOCKFISH_DEPTH=15` (clamped `1..=24`)
 - `STOCKFISH_TIMEOUT_SECS=20`
 - `ALLOWED_ORIGINS=http://localhost:5173,http://127.0.0.1:5173`
 - `MAX_UPLOAD_SIZE=5242880`
-- `PIECES_DIR=../backend/app/assets/pieces`
+- `PIECES_DIR=assets/pieces`
 
 ### BYOK Security Model
 - **Memory by default:** API keys live only in React session memory and are cleared on page reload.
@@ -136,13 +135,13 @@ Frontend runs at `http://localhost:5173`.
 
 ### Backend (Rust — Unit, Golden Dataset & Router Integration)
 ```bash
-cd chess-vision-fast/backend-rust
+cd chessAI/backend
 cargo test -- --nocapture
 ```
 
 ### Frontend (Bun — Lint, Unit, Golden Dataset, Concurrency, Coverage & E2E)
 ```bash
-cd chess-vision-fast/frontend
+cd chessAI/frontend
 bun run lint
 bun run test:coverage
 bun run build

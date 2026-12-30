@@ -8,7 +8,7 @@ pub const DEFAULT_TIMEOUT_SECS: u64 = 20;
 pub const DEFAULT_MAX_UPLOAD_SIZE: usize = 5 * 1024 * 1024;
 pub const DEFAULT_PORT: u16 = 8000;
 pub const DEFAULT_ALLOWED_ORIGINS: &str = "http://localhost:5173,http://127.0.0.1:5173";
-pub const DEFAULT_PIECES_DIR: &str = "../backend/app/assets/pieces";
+pub const DEFAULT_PIECES_DIR: &str = "assets/pieces";
 pub const DEFAULT_CONFIDENCE_THRESHOLD: f32 = 0.35;
 
 #[derive(Debug, Clone)]

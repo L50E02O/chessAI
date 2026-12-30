@@ -26,12 +26,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /app
 
 COPY --from=builder /app/target/release/chessai-backend /usr/local/bin/chessai-backend
+COPY assets ./assets
 
 ENV PORT=8000
 ENV STOCKFISH_PATH=/usr/games/stockfish
 ENV STOCKFISH_DEPTH=15
 ENV STOCKFISH_TIMEOUT_SECS=20
 ENV ALLOWED_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
+ENV PIECES_DIR=/app/assets/pieces
 ENV RUST_LOG=chessai_backend=info,tower_http=info
 
 EXPOSE 8000

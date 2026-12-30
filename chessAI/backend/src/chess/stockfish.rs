@@ -598,12 +598,10 @@ pub fn discover_stockfish(configured: Option<&str>) -> Option<PathBuf> {
     }
 
     let relative_candidates = [
-        "../backend/app/bin/stockfish.exe",
-        "../backend/app/bin/stockfish",
         "bin/stockfish.exe",
         "bin/stockfish",
-        "chess-vision-fast/backend/app/bin/stockfish.exe",
-        "chess-vision-fast/backend/app/bin/stockfish",
+        "chessAI/backend/bin/stockfish.exe",
+        "chessAI/backend/bin/stockfish",
     ];
     for rel in relative_candidates {
         let p = PathBuf::from(rel);
