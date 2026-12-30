@@ -118,10 +118,15 @@ Pipfile.lock
 # Project specific
 captures/
 chess-vision-fast/backend/app/bin/
+chess-vision-fast/backend-rust/target/
+.playwright-mcp/
+playwright-report/
+test-results/
 *.png
 *.jpg
 !examples/*.jpg
 !chess-vision-fast/backend/app/assets/pieces/*.png
+!docs/screenshots/**/*.png
 
 # Git worktrees
 .worktrees/
