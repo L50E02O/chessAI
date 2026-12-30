@@ -1,0 +1,133 @@
+{
+  "version": "1.0.0",
+  "description": "Golden Dataset of representative chess positions and edge cases for ChessAI (backend Rust & frontend JS/Vitest).",
+  "positions": [
+    {
+      "id": "starting_position",
+      "category": "standard",
+      "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+      "valid": true,
+      "expected_turn": "w",
+      "expected_castling": "KQkq",
+      "expected_legal_moves_count": 20,
+      "expected_in_check": false,
+      "expected_status": "ongoing"
+    },
+    {
+      "id": "mate_in_one_white",
+      "category": "checkmate_in_one",
+      "fen": "6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1",
+      "valid": true,
+      "expected_turn": "w",
+      "expected_best_uci": "d1d8",
+      "expected_best_san": "Rd8#",
+      "expected_mate_sign": 1,
+      "expected_winner_label": "White",
+      "expected_status": "ongoing"
+    },
+    {
+      "id": "mate_in_one_black",
+      "category": "checkmate_in_one",
+      "fen": "3r2k1/5ppp/8/8/8/8/5PPP/6K1 b - - 0 1",
+      "valid": true,
+      "expected_turn": "b",
+      "expected_best_uci": "d8d1",
+      "expected_best_san": "Rd1#",
+      "expected_mate_sign": -1,
+      "expected_winner_label": "Black",
+      "expected_status": "ongoing"
+    },
+    {
+      "id": "stalemate_black_to_move",
+      "category": "stalemate",
+      "fen": "7k/5Q2/6K1/8/8/8/8/8 b - - 0 1",
+      "valid": true,
+      "expected_turn": "b",
+      "expected_legal_moves_count": 0,
+      "expected_in_check": false,
+      "expected_status": "stalemate"
+    },
+    {
+      "id": "castling_all_rights",
+      "category": "castling",
+      "fen": "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1",
+      "valid": true,
+      "expected_turn": "w",
+      "expected_castling": "KQkq",
+      "expected_legal_uci_includes": ["e1g1", "e1c1"],
+      "expected_status": "ongoing"
+    },
+    {
+      "id": "promotion_white_pawn",
+      "category": "promotion",
+      "fen": "8/4P1k1/8/8/8/8/8/4K3 w - - 0 1",
+      "valid": true,
+      "expected_turn": "w",
+      "expected_legal_uci_includes": ["e7e8q", "e7e8r", "e7e8b", "e7e8n"],
+      "expected_status": "ongoing"
+    },
+    {
+      "id": "en_passant_available",
+      "category": "en_passant",
+      "fen": "rnbqkbnr/ppp1p1pp/8/3pPp2/8/8/PPPP1PPP/RNBQKBNR w KQkq f6 0 3",
+      "valid": true,
+      "expected_turn": "w",
+      "expected_en_passant": "f6",
+      "expected_legal_uci_includes": ["e5f6"],
+      "expected_status": "ongoing"
+    },
+    {
+      "id": "white_in_check",
+      "category": "in_check",
+      "fen": "4k3/8/8/8/8/8/4r3/4K3 w - - 0 1",
+      "valid": true,
+      "expected_turn": "w",
+      "expected_in_check": true,
+      "expected_status": "ongoing"
+    },
+    {
+      "id": "incomplete_fen_board_only",
+      "category": "incomplete_fen",
+      "fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR",
+      "valid": true,
+      "sanitized": true,
+      "expected_sanitized_fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR w - - 0 1",
+      "expected_warnings_min": 1
+    },
+    {
+      "id": "corrupt_fen_garbage",
+      "category": "corrupt_fen",
+      "fen": "not-a-valid-fen",
+      "valid": false,
+      "expected_error_code": "INVALID_FEN"
+    },
+    {
+      "id": "corrupt_fen_short_ranks",
+      "category": "corrupt_fen",
+      "fen": "8/8/8/8 w - - 0 1",
+      "valid": false,
+      "expected_error_code": "INVALID_FEN"
+    },
+    {
+      "id": "illegal_opposite_check",
+      "category": "illegal_position",
+      "fen": "4k3/4Q3/8/8/8/8/8/4K3 w - - 0 1",
+      "valid": false,
+      "expected_error_code": "OPPOSITE_CHECK"
+    },
+    {
+      "id": "illegal_missing_black_king",
+      "category": "illegal_position",
+      "fen": "8/8/8/8/8/8/8/4K3 w - - 0 1",
+      "valid": false,
+      "expected_error_code": "MISSING_KING"
+    },
+    {
+      "id": "illegal_two_white_kings",
+      "category": "illegal_position",
+      "fen": "4k3/8/8/8/8/8/4K3/4K3 w - - 0 1",
+      "valid": false,
+      "expected_error_code": "TOO_MANY_KINGS"
+    }
+  ]
+}
