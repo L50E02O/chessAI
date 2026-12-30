@@ -1,41 +1,131 @@
-import React, { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { Chess } from 'chess.js'
 import { ChessPiece } from './ChessPiece'
 
 const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']
 const RANKS = ['8', '7', '6', '5', '4', '3', '2', '1']
 
+const PIECE_NAMES = {
+  p: 'pawn',
+  n: 'knight',
+  b: 'bishop',
+  r: 'rook',
+  q: 'queen',
+  k: 'king',
+}
+
+const PROMOTION_OPTIONS = [
+  { code: 'q', label: 'Queen' },
+  { code: 'r', label: 'Rook' },
+  { code: 'b', label: 'Bishop' },
+  { code: 'n', label: 'Knight' },
+]
+
+function getSquareAriaLabel(square, piece) {
+  if (!piece) return `Square ${square}, empty`
+  const color = piece === piece.toUpperCase() ? 'white' : 'black'
+  const name = PIECE_NAMES[piece.toLowerCase()] || 'piece'
+  return `Square ${square}, ${color} ${name}`
+}
+
+function isFriendlyPiece(piece, activeTurn) {
+  if (!piece) return false
+  const isWhite = piece === piece.toUpperCase()
+  return activeTurn === 'w' ? isWhite : !isWhite
+}
+
 export default function ChessBoard({
-  boardState, // 8x8 array or chess instance
   fen,
-  bestMove, // e.g. "g1f3" or "Nf3"
-  bestMoveUci, // e.g. "g1f3"
-  scoreText, // e.g. "+1.42"
-  orientation = 'front', // 'front' (white bottom) or 'back' (black bottom)
+  bestMove,
+  bestMoveUci,
+  scoreText,
+  orientation = 'front',
   onMove,
   interactive = true,
 }) {
-  const [selectedSquare, setSelectedSquare] = useState(null)
+  const effectiveFen = fen || 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
 
-  // Parse FEN into an 8x8 grid of pieces
-  const fenParts = (fen || 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1').split(' ')
-  const piecePlacement = fenParts[0]
+  // Key selection & promotion state to current FEN so external FEN changes automatically reset them
+  const [selectionState, setSelectionState] = useState({
+    fen: effectiveFen,
+    square: null,
+    promotion: null,
+  })
 
-  const grid = []
-  const rows = piecePlacement.split('/')
-  for (let r = 0; r < 8; r++) {
-    const row = []
-    const rowStr = rows[r] || '8'
-    for (let i = 0; i < rowStr.length; i++) {
-      const char = rowStr[i]
-      if (char >= '1' && char <= '8') {
-        const count = parseInt(char, 10)
-        for (let c = 0; c < count; c++) row.push(null)
-      } else {
-        row.push(char)
+  const selectedSquare = selectionState.fen === effectiveFen ? selectionState.square : null
+  const pendingPromotion = selectionState.fen === effectiveFen ? selectionState.promotion : null
+
+  const setSelectedSquare = (square) => {
+    setSelectionState({ fen: effectiveFen, square, promotion: null })
+  }
+
+  const setPendingPromotion = (promotion) => {
+    setSelectionState((prev) => ({
+      fen: effectiveFen,
+      square: prev.fen === effectiveFen ? prev.square : null,
+      promotion,
+    }))
+  }
+
+  useEffect(() => {
+    if (!pendingPromotion) return
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setSelectionState({ fen: effectiveFen, square: null, promotion: null })
       }
     }
-    grid.push(row)
-  }
+    document.addEventListener('keydown', handleKeyDown)
+    return () => document.removeEventListener('keydown', handleKeyDown)
+  }, [pendingPromotion, effectiveFen])
+
+  const chessInstance = useMemo(() => {
+    try {
+      return new Chess(effectiveFen)
+    } catch {
+      return null
+    }
+  }, [effectiveFen])
+
+  const fenParts = effectiveFen.split(' ')
+  const activeTurn = chessInstance ? chessInstance.turn() : fenParts[1] || 'w'
+
+  const grid = useMemo(() => {
+    const placement = effectiveFen.split(' ')[0]
+    const parsedGrid = []
+    const rows = placement.split('/')
+    for (let r = 0; r < 8; r++) {
+      const row = []
+      const rowStr = rows[r] || '8'
+      for (let i = 0; i < rowStr.length; i++) {
+        const char = rowStr[i]
+        if (char >= '1' && char <= '8') {
+          const count = parseInt(char, 10)
+          for (let c = 0; c < count; c++) row.push(null)
+        } else {
+          row.push(char)
+        }
+      }
+      parsedGrid.push(row)
+    }
+    return parsedGrid
+  }, [effectiveFen])
+
+  // Map legal destination squares for the currently selected square
+  const legalTargetsMap = useMemo(() => {
+    const map = new Map()
+    if (!chessInstance || !selectedSquare) return map
+    try {
+      const moves = chessInstance.moves({ square: selectedSquare, verbose: true })
+      for (const m of moves) {
+        const list = map.get(m.to) || []
+        list.push(m)
+        map.set(m.to, list)
+      }
+    } catch {
+      // ignore invalid square
+    }
+    return map
+  }, [chessInstance, selectedSquare])
 
   // Parse best move UCI (e.g. "g1f3", "e2e4")
   let moveFrom = null
@@ -57,7 +147,7 @@ export default function ChessBoard({
     const rankIdx = displayRanks.indexOf(r)
     if (fileIdx === -1 || rankIdx === -1) return null
     return {
-      x: (fileIdx + 0.5) * 12.5, // percent 0..100
+      x: (fileIdx + 0.5) * 12.5,
       y: (rankIdx + 0.5) * 12.5,
     }
   }
@@ -68,33 +158,75 @@ export default function ChessBoard({
     if (selectedSquare) {
       if (selectedSquare === squareKey) {
         setSelectedSquare(null)
-      } else {
-        if (onMove) {
-          onMove(selectedSquare, squareKey)
-        }
-        setSelectedSquare(null)
+        return
       }
-    } else {
-      if (piece) {
+
+      if (chessInstance) {
+        const candidateMoves = legalTargetsMap.get(squareKey)
+        if (candidateMoves && candidateMoves.length > 0) {
+          const isPromotion = candidateMoves.some((m) => Boolean(m.promotion))
+          if (isPromotion) {
+            setPendingPromotion({
+              from: selectedSquare,
+              to: squareKey,
+              color: activeTurn,
+            })
+            return
+          }
+          if (onMove) {
+            onMove(selectedSquare, squareKey)
+          }
+          setSelectedSquare(null)
+          return
+        }
+
+        // Smoothly switch selection when clicking another friendly piece
+        if (piece && isFriendlyPiece(piece, activeTurn)) {
+          setSelectedSquare(squareKey)
+          return
+        }
+
+        // Clicked an empty or illegal square -> clear selection
+        setSelectedSquare(null)
+        return
+      }
+
+      // Fallback when FEN couldn't be parsed by chess.js
+      if (onMove) {
+        onMove(selectedSquare, squareKey)
+      }
+      setSelectedSquare(null)
+    } else if (piece) {
+      if (!chessInstance || isFriendlyPiece(piece, activeTurn)) {
         setSelectedSquare(squareKey)
       }
+    }
+  }
+
+  const handleChoosePromotion = (promoCode) => {
+    if (!pendingPromotion) return
+    const { from, to } = pendingPromotion
+    setSelectionState({ fen: effectiveFen, square: null, promotion: null })
+    if (onMove) {
+      onMove(from, to, promoCode)
     }
   }
 
   const fromCoords = moveFrom ? getSquareCoord(moveFrom) : null
   const toCoords = moveTo ? getSquareCoord(moveTo) : null
 
-  // Arrow calculation
+  // Arrow geometry: curve ONLY for true knight L-moves, straight for all orthogonals & diagonals
   let arrowSvg = null
-  if (fromCoords && toCoords) {
-    // Determine arrow path: slight curve if knight or direct line
+  if (fromCoords && toCoords && moveFrom && moveTo) {
+    const dxFile = Math.abs(FILES.indexOf(moveTo[0]) - FILES.indexOf(moveFrom[0]))
+    const dyRank = Math.abs(parseInt(moveTo[1], 10) - parseInt(moveFrom[1], 10))
+    const isKnightMove = (dxFile === 1 && dyRank === 2) || (dxFile === 2 && dyRank === 1)
+
     const dx = toCoords.x - fromCoords.x
     const dy = toCoords.y - fromCoords.y
-    const isKnight = (Math.abs(dx) > 10 && Math.abs(dy) > 15) || (Math.abs(dx) > 15 && Math.abs(dy) > 10)
 
     let pathD = `M ${fromCoords.x} ${fromCoords.y} L ${toCoords.x} ${toCoords.y}`
-    if (isKnight) {
-      // Curved arc
+    if (isKnightMove) {
       const cx = (fromCoords.x + toCoords.x) / 2 + (dy > 0 ? -6 : 6)
       const cy = (fromCoords.y + toCoords.y) / 2 + (dx > 0 ? 6 : -6)
       pathD = `M ${fromCoords.x} ${fromCoords.y} Q ${cx} ${cy} ${toCoords.x} ${toCoords.y}`
@@ -105,55 +237,63 @@ export default function ChessBoard({
         className="absolute inset-0 w-full h-full pointer-events-none z-20"
         viewBox="0 0 100 100"
         preserveAspectRatio="none"
+        aria-hidden="true"
       >
         <defs>
           <marker
-            id="arrowhead"
+            id="chessai-arrowhead"
             markerWidth="4"
             markerHeight="4"
             refX="3"
             refY="2"
             orient="auto"
           >
-            <polygon points="0 0, 4 2, 0 4" fill="#10b981" />
+            <polygon points="0 0, 4 2, 0 4" fill="#059669" />
           </marker>
-          <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
-            <feGaussianBlur stdDeviation="0.8" result="blur" />
-            <feComposite in="SourceGraphic" in2="blur" operator="over" />
-          </filter>
         </defs>
 
         <path
+          data-testid="best-move-arrow"
+          data-arrow-type={isKnightMove ? 'curved' : 'straight'}
           d={pathD}
           fill="none"
-          stroke="#10b981"
-          strokeWidth="1.8"
+          stroke="#059669"
+          strokeOpacity="0.88"
+          strokeWidth="1.9"
           strokeLinecap="round"
-          markerEnd="url(#arrowhead)"
-          filter="url(#glow)"
+          markerEnd="url(#chessai-arrowhead)"
         />
       </svg>
     )
   }
 
   return (
-    <div className="relative w-full max-w-[500px] aspect-square select-none">
-      {/* Best Move Floating Badge */}
+    <div className="w-full max-w-[500px] flex flex-col gap-2">
+      {/* Best Move Badge rendered cleanly ABOVE the board (never overlapping squares) */}
       {bestMove && (
-        <div className="absolute top-2.5 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-900/90 border border-emerald-500/50 shadow-lg backdrop-blur-md">
-          <span className="flex h-2 w-2 relative">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-            <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-          </span>
-          <span className="text-xs font-bold text-emerald-400">
-            Best Move: <span className="text-white">{bestMove}</span> {scoreText && `(${scoreText})`}
-          </span>
+        <div
+          data-testid="best-move-banner"
+          className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs"
+        >
+          <div className="flex items-center gap-2">
+            <span className="inline-flex h-2 w-2 rounded-full bg-emerald-600" aria-hidden="true" />
+            <span className="font-semibold text-emerald-900">
+              Best Move: <span className="font-mono font-bold text-emerald-700">{bestMove}</span>
+            </span>
+          </div>
+          {scoreText && (
+            <span className="font-mono font-semibold text-emerald-700">{scoreText}</span>
+          )}
         </div>
       )}
 
       {/* Board Outer Container */}
-      <div className="w-full h-full rounded-2xl overflow-hidden shadow-2xl border border-slate-700/60 bg-slate-900/80 p-2.5 flex flex-col justify-center">
-        <div className="relative w-full h-full rounded-xl overflow-hidden grid grid-rows-8 grid-cols-8 shadow-inner">
+      <div className="relative w-full aspect-square rounded-2xl overflow-hidden shadow-md border border-slate-300 bg-slate-200 p-2">
+        <div
+          role="grid"
+          aria-label="Chess board"
+          className="relative w-full h-full rounded-xl overflow-hidden grid grid-rows-8 grid-cols-8 ring-1 ring-slate-300"
+        >
           {displayRanks.map((rank, rIdx) => {
             const actualRankIdx = 8 - parseInt(rank, 10)
             return displayFiles.map((file, fIdx) => {
@@ -166,22 +306,32 @@ export default function ChessBoard({
               const isSelected = selectedSquare === square
               const isMoveFrom = moveFrom === square
               const isMoveTo = moveTo === square
+              const isLegalTarget = legalTargetsMap.has(square)
 
               return (
-                <div
+                <button
                   key={square}
+                  type="button"
+                  role="button"
+                  data-square={square}
+                  data-legal-target={isLegalTarget ? 'true' : 'false'}
+                  aria-label={getSquareAriaLabel(square, piece)}
+                  aria-pressed={isSelected}
                   onClick={() => handleSquareClick(square, piece)}
-                  className={`relative flex items-center justify-center cursor-pointer transition-colors duration-150 ${
-                    isLight ? 'bg-[#cbd5e1]' : 'bg-[#64748b]'
-                  } ${isMoveFrom ? '!bg-emerald-500/50' : ''} ${
-                    isMoveTo ? '!bg-teal-500/40' : ''
-                  } ${isSelected ? '!bg-amber-400/50 ring-2 ring-amber-400 ring-inset' : ''}`}
+                  className={`relative flex items-center justify-center p-0 border-0 transition-colors duration-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-inset focus-visible:z-20 ${
+                    interactive ? 'cursor-pointer' : 'cursor-default'
+                  } ${isLight ? 'bg-[#ECEFF4]' : 'bg-[#7A90AC]'} ${
+                    isMoveFrom ? '!bg-emerald-300/70' : ''
+                  } ${isMoveTo ? '!bg-emerald-400/55' : ''} ${
+                    isSelected ? '!bg-blue-300/80 ring-2 ring-blue-600 ring-inset' : ''
+                  }`}
                 >
                   {/* Rank Label on left column */}
                   {fIdx === 0 && (
                     <span
-                      className={`absolute top-0.5 left-1 text-[10px] font-semibold leading-none pointer-events-none ${
-                        isLight ? 'text-slate-600' : 'text-slate-300'
+                      aria-hidden="true"
+                      className={`absolute top-0.5 left-1 text-[10px] font-bold leading-none pointer-events-none ${
+                        isLight ? 'text-slate-600' : 'text-slate-100'
                       }`}
                     >
                       {rank}
@@ -191,30 +341,36 @@ export default function ChessBoard({
                   {/* File Label on bottom row */}
                   {rIdx === 7 && (
                     <span
-                      className={`absolute bottom-0.5 right-1 text-[10px] font-semibold leading-none pointer-events-none ${
-                        isLight ? 'text-slate-600' : 'text-slate-300'
+                      aria-hidden="true"
+                      className={`absolute bottom-0.5 right-1 text-[10px] font-bold leading-none pointer-events-none ${
+                        isLight ? 'text-slate-600' : 'text-slate-100'
                       }`}
                     >
                       {file}
                     </span>
                   )}
 
-                  {/* Target Square Indicator Dot */}
-                  {isMoveTo && (
-                    <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                      <div className="w-5 h-5 rounded-full bg-emerald-500/80 border-2 border-white shadow-md flex items-center justify-center">
-                        <div className="w-1.5 h-1.5 rounded-full bg-slate-900"></div>
-                      </div>
-                    </div>
+                  {/* Legal Target Indicator */}
+                  {isLegalTarget && !piece && (
+                    <span
+                      aria-hidden="true"
+                      className="w-3.5 h-3.5 rounded-full bg-blue-600/45 pointer-events-none"
+                    />
+                  )}
+                  {isLegalTarget && piece && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-1 rounded-full border-[3px] border-blue-600/65 pointer-events-none"
+                    />
                   )}
 
                   {/* Piece */}
                   {piece && (
-                    <div className="relative z-10 w-[82%] h-[82%] transition-transform hover:scale-105 active:scale-95">
+                    <span className="relative z-10 w-[84%] h-[84%] flex items-center justify-center transition-transform hover:scale-105 active:scale-95 pointer-events-none">
                       <ChessPiece piece={piece} />
-                    </div>
+                    </span>
                   )}
-                </div>
+                </button>
               )
             })
           })}
@@ -222,6 +378,53 @@ export default function ChessBoard({
           {/* SVG Arrow Overlay */}
           {arrowSvg}
         </div>
+
+        {/* Pawn Promotion Picker Dialog */}
+        {pendingPromotion && (
+          <div
+            className="absolute inset-0 z-30 flex items-center justify-center bg-slate-900/45 backdrop-blur-xs p-4"
+            onClick={() => setSelectionState({ fen: effectiveFen, square: null, promotion: null })}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Choose promotion piece"
+              className="rounded-2xl bg-white border border-slate-200 shadow-xl p-4 w-full max-w-[260px]"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <p className="text-xs font-bold text-slate-800 text-center mb-3">
+                Promote pawn to:
+              </p>
+              <div className="grid grid-cols-4 gap-2">
+                {PROMOTION_OPTIONS.map((opt) => {
+                  const pieceChar =
+                    pendingPromotion.color === 'w' ? opt.code.toUpperCase() : opt.code
+                  return (
+                    <button
+                      key={opt.code}
+                      type="button"
+                      aria-label={`Promote to ${opt.label}`}
+                      onClick={() => handleChoosePromotion(opt.code)}
+                      className="flex flex-col items-center gap-1 p-2 rounded-xl border border-slate-200 bg-[#F8FAFC] hover:bg-blue-50 hover:border-blue-400 transition-colors"
+                    >
+                      <span className="w-9 h-9 block">
+                        <ChessPiece piece={pieceChar} />
+                      </span>
+                      <span className="text-[10px] font-semibold text-slate-700">{opt.label}</span>
+                    </button>
+                  )
+                })}
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectionState({ fen: effectiveFen, square: null, promotion: null })}
+                className="mt-3 w-full py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 transition-colors"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   )

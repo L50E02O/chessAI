@@ -1,7 +1,8 @@
-FROM node:20-alpine
+FROM oven/bun:1-alpine
 WORKDIR /app
-COPY package.json package-lock.json* ./
-RUN npm install
+COPY package.json bun.lock* ./
+COPY scripts ./scripts
+RUN bun install --frozen-lockfile
 COPY . .
-RUN npm run build
-CMD [ npm, run, preview, --, --host, 0.0.0.0, --port, 5173]
+RUN bun run build
+CMD ["bun", "run", "preview", "--", "--host", "0.0.0.0", "--port", "5173"]

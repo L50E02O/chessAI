@@ -1,9 +1,18 @@
-const API_BASE = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000'
+export const API_BASE = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000'
 
 async function _jsonResponse(response) {
   if (!response.ok) {
-    const message = await response.text()
-    throw new Error(message || 'Error en la API')
+    const raw = await response.text()
+    let message = raw
+    try {
+      const parsed = JSON.parse(raw)
+      if (parsed && typeof parsed === 'object') {
+        message = parsed.error || parsed.detail || parsed.message || raw
+      }
+    } catch {
+      // Response body is plain text
+    }
+    throw new Error(message || 'API request failed')
   }
   return response.json()
 }
@@ -43,6 +52,15 @@ export function bestMove(fen, signal, turn, depth) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ fen, turn, depth }),
+    signal,
+  }).then(_jsonResponse)
+}
+
+export function validateFen(fen, signal) {
+  return fetch(`${API_BASE}/api/validate_fen`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fen }),
     signal,
   }).then(_jsonResponse)
 }

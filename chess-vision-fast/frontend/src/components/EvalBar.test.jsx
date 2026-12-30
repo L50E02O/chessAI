@@ -25,4 +25,11 @@ describe('EvalBar', () => {
     expect(screen.getByTestId('eval-white')).toHaveStyle({ height: '0%' })
     expect(screen.getByTestId('eval-text')).toHaveTextContent('-M2')
   })
+
+  it('flips orientation when flipped prop is true', () => {
+    const { container } = render(<EvalBar score={{ cp: 100, mate: null }} flipped />)
+    expect(container.firstChild).toHaveAttribute('data-flipped', 'true')
+    const meter = screen.getByRole('meter', { name: /position evaluation/i })
+    expect(meter.className).toContain('justify-start')
+  })
 })
