@@ -365,6 +365,152 @@ export function evalToWhitePercent(score) {
 }
 
 /**
+ * Check whether the current board has insufficient mating material:
+ * - K vs K
+ * - K+B vs K
+ * - K+N vs K
+ * - K+B vs K+B with bishops on the SAME square color
+ * Returns false for K+B vs K+B with bishops on OPPOSITE square colors.
+ */
+function isInsufficientMaterialBoard(game) {
+  const board = game.board()
+  const minors = []
+
+  for (let r = 0; r < 8; r++) {
+    for (let f = 0; f < 8; f++) {
+      const piece = board[r][f]
+      if (!piece || piece.type === 'k') continue
+      if (piece.type === 'p' || piece.type === 'r' || piece.type === 'q') {
+        return false
+      }
+      minors.push({
+        type: piece.type,
+        color: piece.color,
+        squareColor: (r + f) % 2,
+      })
+    }
+  }
+
+  // K vs K, K+B vs K, K+N vs K
+  if (minors.length <= 1) return true
+
+  // All remaining minors are bishops on the exact same square color (covers K+B vs K+B same color)
+  if (minors.every((m) => m.type === 'b')) {
+    const firstSquareColor = minors[0].squareColor
+    if (minors.every((m) => m.squareColor === firstSquareColor)) {
+      return true
+    }
+  }
+
+  return false
+}
+
+/**
+ * Inspect a FEN (or optional Chess instance) for terminal game-over / draw conditions.
+ *
+ * @param {string} fen
+ * @param {Chess | null} [chessInstance]
+ * @returns {{
+ *   isGameOver: boolean,
+ *   isDraw: boolean,
+ *   reason: 'checkmate' | 'stalemate' | 'insufficient_material' | 'threefold_repetition' | 'fifty_move_rule' | 'draw' | null,
+ *   winner: 'w' | 'b' | null
+ * }}
+ */
+export function getGameOverInfo(fen, chessInstance = null) {
+  const game = chessInstance || new Chess(fen)
+
+  if (game.isCheckmate()) {
+    return {
+      isGameOver: true,
+      isDraw: false,
+      reason: 'checkmate',
+      winner: game.turn() === 'w' ? 'b' : 'w',
+    }
+  }
+
+  if (game.isStalemate()) {
+    return {
+      isGameOver: true,
+      isDraw: true,
+      reason: 'stalemate',
+      winner: null,
+    }
+  }
+
+  if (isInsufficientMaterialBoard(game)) {
+    return {
+      isGameOver: true,
+      isDraw: true,
+      reason: 'insufficient_material',
+      winner: null,
+    }
+  }
+
+  if (typeof game.isThreefoldRepetition === 'function' && game.isThreefoldRepetition()) {
+    return {
+      isGameOver: true,
+      isDraw: true,
+      reason: 'threefold_repetition',
+      winner: null,
+    }
+  }
+
+  const effectiveFen = String(fen || game.fen() || '').trim()
+  const halfmove = Number(effectiveFen.split(/\s+/)[4] || 0)
+  if (
+    halfmove >= 100 ||
+    (typeof game.isDrawByFiftyMoves === 'function' && game.isDrawByFiftyMoves())
+  ) {
+    return {
+      isGameOver: true,
+      isDraw: true,
+      reason: 'fifty_move_rule',
+      winner: null,
+    }
+  }
+
+  if (game.isDraw()) {
+    return {
+      isGameOver: true,
+      isDraw: true,
+      reason: 'draw',
+      winner: null,
+    }
+  }
+
+  return {
+    isGameOver: false,
+    isDraw: false,
+    reason: null,
+    winner: null,
+  }
+}
+
+/**
+ * Determine whether the best-move guidance arrow/hint should be shown
+ * for the given guidance setting and active turn.
+ *
+ * @param {'both' | 'white' | 'black' | 'off'} guidance
+ * @param {'w' | 'b'} turn
+ * @returns {boolean}
+ */
+export function shouldShowBestMove(guidance, turn) {
+  switch (guidance) {
+    case 'both':
+      return true
+    case 'white':
+      return turn === 'w'
+    case 'black':
+      return turn === 'b'
+    case 'off':
+      return false
+    default:
+      return true
+  }
+}
+
+/**
  * Return the current game status for a valid FEN.
  * @returns {'checkmate' | 'stalemate' | 'draw' | 'ongoing'}
  */

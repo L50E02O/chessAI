@@ -2,17 +2,36 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --bg-main: #F8FAFC;
+  --bg-surface: #EDF2F7;
+  --bg-card: #FFFFFF;
+  --border-subtle: #E2E8F0;
+  --text-primary: #0F172A;
+  --text-secondary: #475569;
+}
+
+html.dark {
+  --bg-main: #0F172A;
+  --bg-surface: #1E293B;
+  --bg-card: #1E293B;
+  --border-subtle: #334155;
+  --text-primary: #F1F5F9;
+  --text-secondary: #CBD5E1;
+  color-scheme: dark;
+}
+
 @layer base {
   body {
-    background-color: #F8FAFC;
-    color: #0F172A;
-    @apply antialiased font-sans;
+    background-color: var(--bg-main);
+    color: var(--text-primary);
+    @apply antialiased font-sans transition-colors duration-150;
   }
 
   button:focus-visible,
   input:focus-visible,
   select:focus-visible,
   textarea:focus-visible {
-    @apply outline-2 outline-offset-2 outline-blue-600;
+    @apply outline-2 outline-offset-2 outline-blue-600 dark:outline-blue-400;
   }
 }

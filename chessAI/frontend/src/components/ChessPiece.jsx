@@ -1,5 +1,3 @@
-import React from 'react'
-
 // High-fidelity standard vector chess pieces (cburnett / lichess SVG paths)
 export const ChessPiece = ({ piece, className = 'w-full h-full' }) => {
   if (!piece) return null

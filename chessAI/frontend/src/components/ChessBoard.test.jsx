@@ -69,4 +69,17 @@ describe('ChessBoard', () => {
     expect(banner).toBeInTheDocument()
     expect(grid.contains(banner)).toBe(false)
   })
+
+  it('blocks piece selection and moves when disabled is true', () => {
+    const onMove = vi.fn()
+    render(<ChessBoard fen={START_FEN} onMove={onMove} disabled />)
+    const e2 = screen.getByRole('button', { name: 'Square e2, white pawn' })
+    const e4 = screen.getByRole('button', { name: 'Square e4, empty' })
+
+    expect(e2).toBeDisabled()
+    fireEvent.click(e2)
+    expect(e4).toHaveAttribute('data-legal-target', 'false')
+    fireEvent.click(e4)
+    expect(onMove).not.toHaveBeenCalled()
+  })
 })

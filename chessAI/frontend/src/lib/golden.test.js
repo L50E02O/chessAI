@@ -3,15 +3,17 @@ import { Chess } from 'chess.js'
 import goldenData from '../../../../tests/fixtures/golden_positions.json'
 import {
   formatScoreWithSide,
+  getGameOverInfo,
   getPositionStatus,
   parseImport,
   sanitizeAndValidateFen,
+  shouldShowBestMove,
 } from './chess'
 
 describe('Golden Dataset Positions', () => {
-  it('loads the golden dataset with expected positions', () => {
+  it('loads the golden dataset with all 21 positions', () => {
     expect(Array.isArray(goldenData.positions)).toBe(true)
-    expect(goldenData.positions.length).toBeGreaterThanOrEqual(14)
+    expect(goldenData.positions.length).toBeGreaterThanOrEqual(21)
   })
 
   for (const pos of goldenData.positions) {
@@ -47,6 +49,7 @@ describe('Golden Dataset Positions', () => {
 
       const game = new Chess(result.fen)
       const fenParts = result.fen.split(' ')
+      const gameOver = getGameOverInfo(result.fen, game)
 
       if (pos.expected_turn) {
         expect(game.turn()).toBe(pos.expected_turn)
@@ -63,8 +66,28 @@ describe('Golden Dataset Positions', () => {
       if (pos.expected_in_check != null) {
         expect(game.inCheck()).toBe(pos.expected_in_check)
       }
-      if (pos.expected_status) {
-        expect(getPositionStatus(result.fen)).toBe(pos.expected_status)
+
+      if (pos.expected_is_draw != null) {
+        expect(gameOver.isDraw).toBe(pos.expected_is_draw)
+      }
+      if (pos.expected_draw_reason) {
+        expect(gameOver.isGameOver).toBe(true)
+        expect(gameOver.reason).toBe(pos.expected_draw_reason)
+        expect(gameOver.winner).toBeNull()
+      }
+
+      if (pos.expected_status === 'checkmate') {
+        expect(getPositionStatus(result.fen)).toBe('checkmate')
+        expect(gameOver.isGameOver).toBe(true)
+        expect(gameOver.reason).toBe('checkmate')
+        expect(gameOver.winner).toBe(game.turn() === 'w' ? 'b' : 'w')
+      } else if (pos.expected_status === 'stalemate') {
+        expect(getPositionStatus(result.fen)).toBe('stalemate')
+        expect(gameOver.isGameOver).toBe(true)
+        expect(gameOver.reason).toBe('stalemate')
+      } else if (pos.expected_status === 'ongoing' && !pos.expected_is_draw) {
+        expect(getPositionStatus(result.fen)).toBe('ongoing')
+        expect(gameOver.isGameOver).toBe(false)
       }
 
       if (pos.expected_legal_uci_includes) {
@@ -98,6 +121,64 @@ describe('Golden Dataset Positions', () => {
           expect(label).toBe(`M${pos.expected_mate_sign} White`)
         }
       }
+    })
+  }
+})
+
+describe('getGameOverInfo draw rules', () => {
+  it('detects K vs K, K+B vs K, K+N vs K, and K+B vs K+B same color as insufficient_material', () => {
+    const draws = [
+      '8/8/8/4k3/8/8/4K3/8 w - - 0 1',
+      '8/8/8/4k3/8/3B4/4K3/8 w - - 0 1',
+      '8/8/8/4k3/8/1N6/4K3/8 w - - 0 1',
+      '8/8/5b2/4k3/8/8/4K3/2B5 w - - 0 1', // c1 & f6 same dark color
+    ]
+    for (const fen of draws) {
+      expect(getGameOverInfo(fen)).toEqual({
+        isGameOver: true,
+        isDraw: true,
+        reason: 'insufficient_material',
+        winner: null,
+      })
+    }
+  })
+
+  it('does NOT mark K+B vs K+B on opposite square colors as draw', () => {
+    const fen = '8/8/4b3/4k3/8/8/4K3/2B5 w - - 0 1' // c1 dark, e6 light
+    expect(getGameOverInfo(fen)).toEqual({
+      isGameOver: false,
+      isDraw: false,
+      reason: null,
+      winner: null,
+    })
+  })
+
+  it('detects 50-move rule when halfmove clock >= 100', () => {
+    const fen = '4k3/8/8/8/8/8/R7/4K3 w - - 100 60'
+    expect(getGameOverInfo(fen)).toEqual({
+      isGameOver: true,
+      isDraw: true,
+      reason: 'fifty_move_rule',
+      winner: null,
+    })
+  })
+})
+
+describe('shouldShowBestMove 4x2 matrix', () => {
+  const matrix = [
+    ['both', 'w', true],
+    ['both', 'b', true],
+    ['white', 'w', true],
+    ['white', 'b', false],
+    ['black', 'w', false],
+    ['black', 'b', true],
+    ['off', 'w', false],
+    ['off', 'b', false],
+  ]
+
+  for (const [guidance, turn, expected] of matrix) {
+    it(`guidance="${guidance}" with turn="${turn}" -> ${expected}`, () => {
+      expect(shouldShowBestMove(guidance, turn)).toBe(expected)
     })
   }
 })

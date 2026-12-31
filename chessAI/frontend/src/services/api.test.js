@@ -1,8 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { bestMove, clearContext, detectAndMove, getEngine } from './api'
+import { bestMove, clearContext, getEngine, stopEngine } from './api'
 
 function okJson(body) {
-  return Promise.resolve({ ok: true, json: () => Promise.resolve(body), text: () => Promise.resolve('') })
+  return Promise.resolve({
+    ok: true,
+    json: () => Promise.resolve(body),
+    text: () => Promise.resolve(''),
+  })
 }
 
 describe('api client', () => {
@@ -22,16 +26,14 @@ describe('api client', () => {
     expect(JSON.parse(options.body)).toEqual({ fen: 'fen-here', turn: 'b', depth: 20 })
   })
 
-  it('detectAndMove sends the file and only non-empty query params', async () => {
-    const file = new File(['x'], 'board.png', { type: 'image/png' })
-    await detectAndMove(file, undefined, 'auto', null, 15)
-    const [url, options] = global.fetch.mock.calls[0]
-    const parsed = new URL(url)
-    expect(parsed.pathname).toBe('/api/detect_and_move')
-    expect(parsed.searchParams.get('orientation')).toBe('auto')
-    expect(parsed.searchParams.get('depth')).toBe('15')
-    expect(parsed.searchParams.has('turn')).toBe(false)
-    expect(options.body.get('file')).toBeInstanceOf(File)
+  it('stopEngine posts to /api/stop and swallows network errors gracefully', async () => {
+    global.fetch = vi.fn(() => okJson({ stopped: true }))
+    await expect(stopEngine()).resolves.toEqual({ stopped: true })
+    expect(global.fetch.mock.calls[0][0]).toBe('http://localhost:8000/api/stop')
+    expect(global.fetch.mock.calls[0][1].method).toBe('POST')
+
+    global.fetch = vi.fn(() => Promise.reject(new Error('network down')))
+    await expect(stopEngine()).resolves.toEqual({ stopped: false })
   })
 
   it('getEngine fetches engine info', async () => {

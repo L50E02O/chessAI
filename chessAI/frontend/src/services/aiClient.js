@@ -1,5 +1,6 @@
 import { API_BASE } from './api'
 import { sanitizeErrorMessage } from '../lib/byokStorage'
+import { filterCompatibleModels } from '../lib/modelFilter'
 
 export const AI_PROVIDERS = [
   {
@@ -84,6 +85,15 @@ export function clearModelCache() {
   modelCache.clear()
 }
 
+function createStructuredError({ message, status = null, code = null, raw = '', cause, apiKey = '' }) {
+  const sanitizedMsg = sanitizeErrorMessage(message || 'AI request failed', apiKey)
+  const err = new Error(sanitizedMsg, cause ? { cause } : undefined)
+  err.status = status
+  err.code = code
+  err.raw = raw || message || ''
+  return err
+}
+
 async function parseErrorResponse(response, apiKey) {
   let raw = ''
   try {
@@ -91,22 +101,39 @@ async function parseErrorResponse(response, apiKey) {
   } catch {
     // ignore body read errors
   }
+
   let message = raw
+  let code = null
+  const status = typeof response.status === 'number' ? response.status : null
+
   try {
     const parsed = JSON.parse(raw)
     if (parsed && typeof parsed === 'object') {
-      message = parsed.error || parsed.detail || parsed.message || raw
+      if (parsed.error && typeof parsed.error === 'object') {
+        message = parsed.error.message || parsed.message || raw
+        code = parsed.error.code ?? parsed.code ?? null
+      } else {
+        message = parsed.error || parsed.detail || parsed.message || raw
+        code = parsed.code ?? null
+      }
     }
   } catch {
     // non-JSON error body
   }
-  const finalMsg = message || `AI request failed (${response.status || 'unknown'})`
-  return new Error(sanitizeErrorMessage(finalMsg, apiKey))
+
+  const finalMsg = message || `AI request failed (${status || 'unknown'})`
+  return createStructuredError({
+    message: finalMsg,
+    status,
+    code,
+    raw,
+    apiKey,
+  })
 }
 
 /**
  * Dynamically discover available models for a provider via backend proxy,
- * with session-level in-memory caching.
+ * filtering out incompatible non-chat models with session-level caching.
  */
 export async function fetchProviderModels({
   provider,
@@ -148,12 +175,21 @@ export async function fetchProviderModels({
       })
       .filter(Boolean)
 
-    modelCache.set(cacheKey, normalized)
-    return normalized
+    const compatible = filterCompatibleModels(normalized)
+    modelCache.set(cacheKey, compatible)
+    return compatible
   } catch (err) {
     if (err?.name === 'AbortError') throw err
-    throw new Error(sanitizeErrorMessage(err?.message || 'Failed to discover models', apiKey), {
+    if (err && typeof err === 'object' && ('status' in err || 'raw' in err)) {
+      throw err
+    }
+    throw createStructuredError({
+      message: err?.message || 'Failed to discover models',
+      status: err?.status ?? null,
+      code: err?.code ?? null,
+      raw: err?.raw || err?.message || '',
       cause: err,
+      apiKey,
     })
   }
 }
@@ -172,27 +208,35 @@ export async function streamAiChat({
   fen,
   stockfishContext,
   mode = 'hybrid',
+  language,
+  recentMoves,
+  gameStatus,
   onDelta,
   signal,
 }) {
   try {
+    const payloadBody = {
+      provider,
+      api_key: apiKey || undefined,
+      base_url: baseUrl || undefined,
+      model,
+      messages,
+      temperature,
+      fen,
+      stockfish_context: stockfishContext,
+      mode,
+    }
+    if (language !== undefined) payloadBody.language = language
+    if (recentMoves !== undefined) payloadBody.recent_moves = recentMoves
+    if (gameStatus !== undefined) payloadBody.game_status = gameStatus
+
     const response = await fetch(`${API_BASE}/api/ai/chat/stream`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Accept: 'text/event-stream',
       },
-      body: JSON.stringify({
-        provider,
-        api_key: apiKey || undefined,
-        base_url: baseUrl || undefined,
-        model,
-        messages,
-        temperature,
-        fen,
-        stockfish_context: stockfishContext,
-        mode,
-      }),
+      body: JSON.stringify(payloadBody),
       signal,
     })
 
@@ -225,7 +269,14 @@ export async function streamAiChat({
       try {
         const parsed = JSON.parse(payload)
         if (parsed.error) {
-          throw new Error(sanitizeErrorMessage(parsed.error, apiKey))
+          const errObj = typeof parsed.error === 'object' ? parsed.error : null
+          throw createStructuredError({
+            message: errObj?.message || String(parsed.error),
+            status: parsed.status ?? errObj?.status ?? null,
+            code: parsed.code ?? errObj?.code ?? null,
+            raw: payload,
+            apiKey,
+          })
         }
         if (typeof parsed.delta === 'string' && parsed.delta.length > 0) {
           fullText += parsed.delta
@@ -273,8 +324,16 @@ export async function streamAiChat({
     return { text: fullText }
   } catch (err) {
     if (err?.name === 'AbortError') throw err
-    throw new Error(sanitizeErrorMessage(err?.message || 'AI streaming failed', apiKey), {
+    if (err && typeof err === 'object' && ('status' in err || 'raw' in err)) {
+      throw err
+    }
+    throw createStructuredError({
+      message: err?.message || 'AI streaming failed',
+      status: err?.status ?? null,
+      code: err?.code ?? null,
+      raw: err?.raw || err?.message || '',
       cause: err,
+      apiKey,
     })
   }
 }

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { streamAiChat } from '../services/aiClient'
 import { validateAiResponseMoves } from '../lib/moveValidator'
+import { buildCoachPayload } from '../lib/coachContext'
+import { logProviderError, parseProviderError } from '../lib/providerError'
 
 let nextMsgCounter = 1
 function createMessageId(prefix) {
@@ -16,6 +18,21 @@ export function useAiChat(currentFen) {
 
   const abortControllerRef = useRef(null)
   const requestIdRef = useRef(0)
+  const messagesByFenRef = useRef(messagesByFen)
+  const modeRef = useRef(mode)
+  const currentFenRef = useRef(currentFen)
+
+  useEffect(() => {
+    messagesByFenRef.current = messagesByFen
+  }, [messagesByFen])
+
+  useEffect(() => {
+    modeRef.current = mode
+  }, [mode])
+
+  useEffect(() => {
+    currentFenRef.current = currentFen
+  }, [currentFen])
 
   useEffect(() => {
     return () => {
@@ -32,12 +49,24 @@ export function useAiChat(currentFen) {
     [messagesByFen, currentFen]
   )
 
-  const updateAssistantMessage = useCallback((fenKey, assistantId, updater) => {
+  const upsertAssistantMessage = useCallback((fenKey, assistantId, updater) => {
     setMessagesByFen((prev) => {
       const list = prev[fenKey] || []
-      const nextList = list.map((msg) =>
-        msg.id === assistantId ? updater(msg) : msg
+      const exists = list.some((msg) => msg.id === assistantId)
+      const nextList = exists
+        ? list.map((msg) => (msg.id === assistantId ? updater(msg) : msg))
+        : [...list, updater(null)]
+      return { ...prev, [fenKey]: nextList }
+    })
+  }, [])
+
+  const removeAssistantMessageIfEmpty = useCallback((fenKey, assistantId) => {
+    setMessagesByFen((prev) => {
+      const list = prev[fenKey] || []
+      const nextList = list.filter(
+        (msg) => !(msg.id === assistantId && !String(msg.content || '').trim())
       )
+      if (nextList.length === list.length) return prev
       return { ...prev, [fenKey]: nextList }
     })
   }, [])
@@ -51,15 +80,20 @@ export function useAiChat(currentFen) {
         baseUrl = '',
         model = '',
         temperature = 0.3,
-        fen = currentFen,
+        fen,
+        turn,
+        historyMoves = [],
+        gameOverInfo = null,
         stockfishContext = null,
         mode: overrideMode,
+        locale = 'en',
       } = {}
     ) => {
+      const targetFen = fen || currentFenRef.current
       const trimmed = String(promptText ?? '').trim()
-      if (!trimmed || !fen) return null
+      if (!trimmed || !targetFen) return null
 
-      const activeMode = overrideMode || mode
+      const activeMode = overrideMode || modeRef.current
       const requestId = ++requestIdRef.current
 
       if (abortControllerRef.current) {
@@ -75,23 +109,29 @@ export function useAiChat(currentFen) {
         timestamp: Date.now(),
       }
       const assistantId = createMessageId('assistant')
-      const assistantPlaceholder = {
-        id: assistantId,
-        role: 'assistant',
-        content: '',
-        streaming: true,
-        moveValidation: null,
-        timestamp: Date.now(),
-      }
 
-      const priorHistory = (messagesByFen[fen] || []).map((m) => ({
-        role: m.role,
-        content: m.content,
-      }))
+      const priorHistory = (messagesByFenRef.current[targetFen] || [])
+        .filter((m) => String(m.content || '').trim().length > 0)
+        .map((m) => ({
+          role: m.role,
+          content: m.content,
+        }))
 
+      const coachPayload = buildCoachPayload({
+        fen: targetFen,
+        turn,
+        historyMoves,
+        gameOverInfo,
+        mode: activeMode,
+        stockfishContext: activeMode === 'hybrid' ? stockfishContext : null,
+        locale,
+        userMessage: trimmed,
+      })
+
+      // Append only the user message upfront; assistant bubble is added once first non-empty delta arrives
       setMessagesByFen((prev) => ({
         ...prev,
-        [fen]: [...(prev[fen] || []), userMsg, assistantPlaceholder],
+        [targetFen]: [...(prev[targetFen] || []), userMsg],
       }))
       setIsStreaming(true)
       setError(null)
@@ -104,18 +144,30 @@ export function useAiChat(currentFen) {
           apiKey,
           baseUrl,
           model,
-          messages: [...priorHistory, { role: 'user', content: trimmed }],
+          messages: [
+            { role: 'system', content: coachPayload.systemPrompt },
+            ...priorHistory,
+            { role: 'user', content: coachPayload.userMessage },
+          ],
           temperature,
-          fen,
-          stockfishContext,
+          fen: targetFen,
+          stockfishContext: coachPayload.stockfishContext,
           mode: activeMode,
+          language: coachPayload.language,
+          recentMoves: coachPayload.recentMoves,
+          gameStatus: coachPayload.gameStatus,
           signal: controller.signal,
           onDelta: (_delta, fullText) => {
             if (requestId !== requestIdRef.current) return
             accumulated = fullText
-            updateAssistantMessage(fen, assistantId, (msg) => ({
-              ...msg,
+            if (!fullText.trim()) return
+            upsertAssistantMessage(targetFen, assistantId, (existing) => ({
+              id: assistantId,
+              role: 'assistant',
               content: fullText,
+              streaming: true,
+              moveValidation: existing?.moveValidation ?? null,
+              timestamp: existing?.timestamp ?? Date.now(),
             }))
           },
         })
@@ -123,39 +175,60 @@ export function useAiChat(currentFen) {
         if (requestId !== requestIdRef.current) return null
 
         const finalText = result?.text ?? accumulated
-        const moveValidation = validateAiResponseMoves(finalText, fen)
+        if (finalText.trim()) {
+          const moveValidation = validateAiResponseMoves(finalText, targetFen)
+          upsertAssistantMessage(targetFen, assistantId, (existing) => ({
+            id: assistantId,
+            role: 'assistant',
+            content: finalText,
+            streaming: false,
+            moveValidation,
+            timestamp: existing?.timestamp ?? Date.now(),
+          }))
+          return { text: finalText, moveValidation }
+        }
 
-        updateAssistantMessage(fen, assistantId, (msg) => ({
-          ...msg,
-          content: finalText,
-          streaming: false,
-          moveValidation,
-        }))
-
-        return { text: finalText, moveValidation }
+        removeAssistantMessageIfEmpty(targetFen, assistantId)
+        return { text: '', moveValidation: null }
       } catch (err) {
         if (requestId !== requestIdRef.current) return null
 
         if (err?.name === 'AbortError') {
-          const moveValidation = validateAiResponseMoves(accumulated, fen)
-          updateAssistantMessage(fen, assistantId, (msg) => ({
-            ...msg,
-            content: accumulated,
-            streaming: false,
-            aborted: true,
-            moveValidation,
-          }))
+          if (accumulated.trim()) {
+            const moveValidation = validateAiResponseMoves(accumulated, targetFen)
+            upsertAssistantMessage(targetFen, assistantId, (existing) => ({
+              id: assistantId,
+              role: 'assistant',
+              content: accumulated,
+              streaming: false,
+              aborted: true,
+              moveValidation,
+              timestamp: existing?.timestamp ?? Date.now(),
+            }))
+          } else {
+            removeAssistantMessageIfEmpty(targetFen, assistantId)
+          }
           return null
         }
 
-        const errMsg = err?.message || 'AI chat request failed'
-        setError(errMsg)
-        updateAssistantMessage(fen, assistantId, (msg) => ({
-          ...msg,
-          streaming: false,
-          error: errMsg,
-          moveValidation: validateAiResponseMoves(accumulated, fen),
-        }))
+        logProviderError(err, apiKey)
+        const friendlyError = parseProviderError(err, provider, locale)
+        setError(friendlyError)
+
+        // Never leave an empty assistant bubble on error
+        if (accumulated.trim()) {
+          upsertAssistantMessage(targetFen, assistantId, (existing) => ({
+            id: assistantId,
+            role: 'assistant',
+            content: accumulated,
+            streaming: false,
+            error: friendlyError,
+            moveValidation: validateAiResponseMoves(accumulated, targetFen),
+            timestamp: existing?.timestamp ?? Date.now(),
+          }))
+        } else {
+          removeAssistantMessageIfEmpty(targetFen, assistantId)
+        }
         return null
       } finally {
         if (requestId === requestIdRef.current) {
@@ -164,7 +237,7 @@ export function useAiChat(currentFen) {
         }
       }
     },
-    [currentFen, mode, messagesByFen, updateAssistantMessage]
+    [upsertAssistantMessage, removeAssistantMessageIfEmpty]
   )
 
   const stopStreaming = useCallback(() => {
@@ -175,24 +248,22 @@ export function useAiChat(currentFen) {
     setIsStreaming(false)
   }, [])
 
-  const clearChat = useCallback(
-    (targetFen = currentFen) => {
-      requestIdRef.current += 1
-      if (abortControllerRef.current) {
-        abortControllerRef.current.abort()
-        abortControllerRef.current = null
-      }
-      setIsStreaming(false)
-      setError(null)
-      setMessagesByFen((prev) => {
-        if (!targetFen) return {}
-        const next = { ...prev }
-        delete next[targetFen]
-        return next
-      })
-    },
-    [currentFen]
-  )
+  const clearChat = useCallback((targetFen) => {
+    const key = targetFen ?? currentFenRef.current
+    requestIdRef.current += 1
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort()
+      abortControllerRef.current = null
+    }
+    setIsStreaming(false)
+    setError(null)
+    setMessagesByFen((prev) => {
+      if (!key) return {}
+      const next = { ...prev }
+      delete next[key]
+      return next
+    })
+  }, [])
 
   return {
     messages,
@@ -201,6 +272,7 @@ export function useAiChat(currentFen) {
     isStreaming,
     error,
     setMode,
+    setError,
     sendMessage,
     stopStreaming,
     clearChat,

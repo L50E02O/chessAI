@@ -17,36 +17,6 @@ async function _jsonResponse(response) {
   return response.json()
 }
 
-function _query(url, params) {
-  const u = new URL(url)
-  for (const [key, value] of Object.entries(params)) {
-    if (value !== null && value !== undefined && value !== '') {
-      u.searchParams.set(key, value)
-    }
-  }
-  return u.toString()
-}
-
-export function detectImage(file, signal, orientation) {
-  const form = new FormData()
-  form.set('file', file)
-  return fetch(_query(`${API_BASE}/api/detect`, { orientation }), {
-    method: 'POST',
-    body: form,
-    signal,
-  }).then(_jsonResponse)
-}
-
-export function detectAndMove(file, signal, orientation, turn, depth) {
-  const form = new FormData()
-  form.set('file', file)
-  return fetch(_query(`${API_BASE}/api/detect_and_move`, { orientation, turn, depth }), {
-    method: 'POST',
-    body: form,
-    signal,
-  }).then(_jsonResponse)
-}
-
 export function bestMove(fen, signal, turn, depth) {
   return fetch(`${API_BASE}/api/best_move`, {
     method: 'POST',
@@ -54,6 +24,15 @@ export function bestMove(fen, signal, turn, depth) {
     body: JSON.stringify({ fen, turn, depth }),
     signal,
   }).then(_jsonResponse)
+}
+
+export function stopEngine(signal) {
+  return fetch(`${API_BASE}/api/stop`, {
+    method: 'POST',
+    signal,
+  })
+    .then((res) => (res.ok ? res.json().catch(() => ({ stopped: true })) : { stopped: false }))
+    .catch(() => ({ stopped: false }))
 }
 
 export function validateFen(fen, signal) {

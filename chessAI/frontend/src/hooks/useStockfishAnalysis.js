@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { bestMove, getEngine } from '../services/api'
+import { bestMove, getEngine, stopEngine } from '../services/api'
 import { formatScore, formatScoreWithSide } from '../lib/chess'
 
 export function useStockfishAnalysis() {
@@ -13,9 +13,11 @@ export function useStockfishAnalysis() {
   const [lines, setLines] = useState([])
   const [engineName, setEngineName] = useState(null)
   const [lastAnalyzedFen, setLastAnalyzedFen] = useState(null)
+  const [activeDepth, setActiveDepth] = useState(null)
 
   const abortControllerRef = useRef(null)
   const requestIdRef = useRef(0)
+  const activeFenRef = useRef(null)
 
   useEffect(() => {
     let active = true
@@ -28,6 +30,7 @@ export function useStockfishAnalysis() {
     return () => {
       active = false
       requestIdRef.current += 1
+      activeFenRef.current = null
       if (abortControllerRef.current) {
         abortControllerRef.current.abort()
         abortControllerRef.current = null
@@ -35,8 +38,21 @@ export function useStockfishAnalysis() {
     }
   }, [])
 
+  const clearAnalysis = useCallback(() => {
+    activeFenRef.current = null
+    setBestMoveText('')
+    setBestMoveUci('')
+    setScoreText('0.00 Equal')
+    setEvalScore({ cp: 0, mate: null })
+    setLines([])
+    setError(null)
+    setActiveDepth(null)
+    setLastAnalyzedFen(null)
+  }, [])
+
   const analyze = useCallback(async (targetFen, targetTurn, targetDepth = 15) => {
     const requestId = ++requestIdRef.current
+    activeFenRef.current = targetFen
 
     if (abortControllerRef.current) {
       abortControllerRef.current.abort()
@@ -46,13 +62,14 @@ export function useStockfishAnalysis() {
 
     setIsLoading(true)
     setError(null)
+    setActiveDepth(targetDepth)
     setStatus(`Analyzing position with Stockfish (depth ${targetDepth})...`)
 
     try {
       const data = await bestMove(targetFen, controller.signal, targetTurn, targetDepth)
 
-      // Guard against stale / out-of-order responses
-      if (requestId !== requestIdRef.current) {
+      // Guard against stale / out-of-order responses by BOTH requestId AND activeFen
+      if (requestId !== requestIdRef.current || activeFenRef.current !== targetFen) {
         return null
       }
 
@@ -76,6 +93,7 @@ export function useStockfishAnalysis() {
       setScoreText(formattedWithSide)
       setEvalScore(scoreObj)
       setLastAnalyzedFen(targetFen)
+      setActiveDepth(data?.depth ?? targetDepth)
 
       if (Array.isArray(data?.lines) && data.lines.length > 0) {
         setLines(data.lines)
@@ -86,7 +104,7 @@ export function useStockfishAnalysis() {
             move: san,
             uci,
             score_text: rawScoreText,
-            depth: targetDepth,
+            depth: data?.depth ?? targetDepth,
             nps: data?.nps || '',
             continuation: (data?.pv || []).slice(1).join(' '),
           },
@@ -99,12 +117,12 @@ export function useStockfishAnalysis() {
       return data
     } catch (err) {
       // Stale request abort or error must NEVER clobber newer request state
-      if (requestId !== requestIdRef.current) {
+      if (requestId !== requestIdRef.current || activeFenRef.current !== targetFen) {
         return null
       }
 
       if (err?.name === 'AbortError') {
-        setStatus('Analysis cancelled')
+        setStatus('stopped')
         return null
       }
 
@@ -119,14 +137,16 @@ export function useStockfishAnalysis() {
     }
   }, [])
 
-  const cancel = useCallback(() => {
+  const stopAnalysis = useCallback(() => {
     requestIdRef.current += 1
+    activeFenRef.current = null
     if (abortControllerRef.current) {
       abortControllerRef.current.abort()
       abortControllerRef.current = null
     }
+    stopEngine()
     setIsLoading(false)
-    setStatus('Analysis cancelled')
+    setStatus('stopped')
   }, [])
 
   const resetAnalysis = useCallback(() => {
@@ -136,18 +156,13 @@ export function useStockfishAnalysis() {
       abortControllerRef.current = null
     }
     setIsLoading(false)
-    setError(null)
-    setBestMoveText('')
-    setBestMoveUci('')
-    setScoreText('0.00 Equal')
-    setEvalScore({ cp: 0, mate: null })
-    setLines([])
-    setLastAnalyzedFen(null)
+    clearAnalysis()
     setStatus('Ready')
-  }, [])
+  }, [clearAnalysis])
 
   const applyExternalResult = useCallback((data) => {
     requestIdRef.current += 1
+    activeFenRef.current = data?.fen || null
     if (abortControllerRef.current) {
       abortControllerRef.current.abort()
       abortControllerRef.current = null
@@ -169,6 +184,9 @@ export function useStockfishAnalysis() {
     if (data?.fen) {
       setLastAnalyzedFen(data.fen)
     }
+    if (data?.depth != null) {
+      setActiveDepth(data.depth)
+    }
     if (data?.error) {
       setError(data.error)
       setStatus(`Error: ${data.error}`)
@@ -189,10 +207,13 @@ export function useStockfishAnalysis() {
     lines,
     engineName,
     lastAnalyzedFen,
+    activeDepth,
     setError,
     setStatus,
     analyze,
-    cancel,
+    stopAnalysis,
+    cancel: stopAnalysis,
+    clearAnalysis,
     resetAnalysis,
     applyExternalResult,
   }

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Chess } from 'chess.js'
 import { ChessPiece } from './ChessPiece'
+import { useI18n } from '../i18n/I18nContext'
 
 const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']
 const RANKS = ['8', '7', '6', '5', '4', '3', '2', '1']
@@ -42,7 +43,10 @@ export default function ChessBoard({
   orientation = 'front',
   onMove,
   interactive = true,
+  disabled = false,
 }) {
+  const { t } = useI18n()
+  const canInteract = interactive && !disabled
   const effectiveFen = fen || 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
 
   // Key selection & promotion state to current FEN so external FEN changes automatically reset them
@@ -52,8 +56,10 @@ export default function ChessBoard({
     promotion: null,
   })
 
-  const selectedSquare = selectionState.fen === effectiveFen ? selectionState.square : null
-  const pendingPromotion = selectionState.fen === effectiveFen ? selectionState.promotion : null
+  const selectedSquare =
+    canInteract && selectionState.fen === effectiveFen ? selectionState.square : null
+  const pendingPromotion =
+    canInteract && selectionState.fen === effectiveFen ? selectionState.promotion : null
 
   const setSelectedSquare = (square) => {
     setSelectionState({ fen: effectiveFen, square, promotion: null })
@@ -113,7 +119,7 @@ export default function ChessBoard({
   // Map legal destination squares for the currently selected square
   const legalTargetsMap = useMemo(() => {
     const map = new Map()
-    if (!chessInstance || !selectedSquare) return map
+    if (!canInteract || !chessInstance || !selectedSquare) return map
     try {
       const moves = chessInstance.moves({ square: selectedSquare, verbose: true })
       for (const m of moves) {
@@ -125,7 +131,7 @@ export default function ChessBoard({
       // ignore invalid square
     }
     return map
-  }, [chessInstance, selectedSquare])
+  }, [canInteract, chessInstance, selectedSquare])
 
   // Parse best move UCI (e.g. "g1f3", "e2e4")
   let moveFrom = null
@@ -153,7 +159,7 @@ export default function ChessBoard({
   }
 
   const handleSquareClick = (squareKey, piece) => {
-    if (!interactive) return
+    if (!canInteract) return
 
     if (selectedSquare) {
       if (selectedSquare === squareKey) {
@@ -248,7 +254,7 @@ export default function ChessBoard({
             refY="2"
             orient="auto"
           >
-            <polygon points="0 0, 4 2, 0 4" fill="#059669" />
+            <polygon points="0 0, 4 2, 0 4" fill="#10B981" />
           </marker>
         </defs>
 
@@ -257,9 +263,9 @@ export default function ChessBoard({
           data-arrow-type={isKnightMove ? 'curved' : 'straight'}
           d={pathD}
           fill="none"
-          stroke="#059669"
-          strokeOpacity="0.88"
-          strokeWidth="1.9"
+          stroke="#10B981"
+          strokeOpacity="0.9"
+          strokeWidth="2"
           strokeLinecap="round"
           markerEnd="url(#chessai-arrowhead)"
         />
@@ -273,26 +279,32 @@ export default function ChessBoard({
       {bestMove && (
         <div
           data-testid="best-move-banner"
-          className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs"
+          className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-700/70 text-xs"
         >
           <div className="flex items-center gap-2">
-            <span className="inline-flex h-2 w-2 rounded-full bg-emerald-600" aria-hidden="true" />
-            <span className="font-semibold text-emerald-900">
-              Best Move: <span className="font-mono font-bold text-emerald-700">{bestMove}</span>
+            <span className="inline-flex h-2 w-2 rounded-full bg-emerald-600 dark:bg-emerald-400" aria-hidden="true" />
+            <span className="font-semibold text-emerald-900 dark:text-emerald-100">
+              {t('board.bestMove')}{' '}
+              <span className="font-mono font-bold text-emerald-700 dark:text-emerald-300">{bestMove}</span>
             </span>
           </div>
           {scoreText && (
-            <span className="font-mono font-semibold text-emerald-700">{scoreText}</span>
+            <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-300">{scoreText}</span>
           )}
         </div>
       )}
 
       {/* Board Outer Container */}
-      <div className="relative w-full aspect-square rounded-2xl overflow-hidden shadow-md border border-slate-300 bg-slate-200 p-2">
+      <div
+        className={`relative w-full aspect-square rounded-2xl overflow-hidden shadow-md border border-slate-300 dark:border-slate-700 bg-slate-200 dark:bg-slate-800 p-2 ${
+          disabled ? 'opacity-95' : ''
+        }`}
+      >
         <div
           role="grid"
-          aria-label="Chess board"
-          className="relative w-full h-full rounded-xl overflow-hidden grid grid-rows-8 grid-cols-8 ring-1 ring-slate-300"
+          aria-label={t('board.label')}
+          aria-disabled={disabled ? 'true' : undefined}
+          className="relative w-full h-full rounded-xl overflow-hidden grid grid-rows-8 grid-cols-8 ring-1 ring-slate-300 dark:ring-slate-600"
         >
           {displayRanks.map((rank, rIdx) => {
             const actualRankIdx = 8 - parseInt(rank, 10)
@@ -317,13 +329,22 @@ export default function ChessBoard({
                   data-legal-target={isLegalTarget ? 'true' : 'false'}
                   aria-label={getSquareAriaLabel(square, piece)}
                   aria-pressed={isSelected}
+                  disabled={disabled}
                   onClick={() => handleSquareClick(square, piece)}
-                  className={`relative flex items-center justify-center p-0 border-0 transition-colors duration-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-inset focus-visible:z-20 ${
-                    interactive ? 'cursor-pointer' : 'cursor-default'
-                  } ${isLight ? 'bg-[#ECEFF4]' : 'bg-[#7A90AC]'} ${
-                    isMoveFrom ? '!bg-emerald-300/70' : ''
-                  } ${isMoveTo ? '!bg-emerald-400/55' : ''} ${
-                    isSelected ? '!bg-blue-300/80 ring-2 ring-blue-600 ring-inset' : ''
+                  className={`relative flex items-center justify-center p-0 border-0 transition-colors duration-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 dark:focus-visible:ring-blue-400 focus-visible:ring-inset focus-visible:z-20 ${
+                    canInteract ? 'cursor-pointer' : 'cursor-default'
+                  } ${
+                    isLight
+                      ? 'bg-[#ECEFF4] dark:bg-[#CBD5E1]'
+                      : 'bg-[#7A90AC] dark:bg-[#475569]'
+                  } ${
+                    isMoveFrom ? '!bg-emerald-300/75 dark:!bg-emerald-500/55' : ''
+                  } ${
+                    isMoveTo ? '!bg-emerald-400/60 dark:!bg-emerald-400/50' : ''
+                  } ${
+                    isSelected
+                      ? '!bg-blue-300/80 dark:!bg-blue-500/60 ring-2 ring-blue-600 dark:ring-blue-400 ring-inset'
+                      : ''
                   }`}
                 >
                   {/* Rank Label on left column */}
@@ -331,7 +352,9 @@ export default function ChessBoard({
                     <span
                       aria-hidden="true"
                       className={`absolute top-0.5 left-1 text-[10px] font-bold leading-none pointer-events-none ${
-                        isLight ? 'text-slate-600' : 'text-slate-100'
+                        isLight
+                          ? 'text-slate-600 dark:text-slate-800'
+                          : 'text-slate-100 dark:text-slate-100'
                       }`}
                     >
                       {rank}
@@ -343,7 +366,9 @@ export default function ChessBoard({
                     <span
                       aria-hidden="true"
                       className={`absolute bottom-0.5 right-1 text-[10px] font-bold leading-none pointer-events-none ${
-                        isLight ? 'text-slate-600' : 'text-slate-100'
+                        isLight
+                          ? 'text-slate-600 dark:text-slate-800'
+                          : 'text-slate-100 dark:text-slate-100'
                       }`}
                     >
                       {file}
@@ -354,13 +379,13 @@ export default function ChessBoard({
                   {isLegalTarget && !piece && (
                     <span
                       aria-hidden="true"
-                      className="w-3.5 h-3.5 rounded-full bg-blue-600/45 pointer-events-none"
+                      className="w-3.5 h-3.5 rounded-full bg-blue-600/50 dark:bg-blue-400/70 pointer-events-none"
                     />
                   )}
                   {isLegalTarget && piece && (
                     <span
                       aria-hidden="true"
-                      className="absolute inset-1 rounded-full border-[3px] border-blue-600/65 pointer-events-none"
+                      className="absolute inset-1 rounded-full border-[3px] border-blue-600/70 dark:border-blue-400/80 pointer-events-none"
                     />
                   )}
 
@@ -382,18 +407,18 @@ export default function ChessBoard({
         {/* Pawn Promotion Picker Dialog */}
         {pendingPromotion && (
           <div
-            className="absolute inset-0 z-30 flex items-center justify-center bg-slate-900/45 backdrop-blur-xs p-4"
+            className="absolute inset-0 z-30 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4"
             onClick={() => setSelectionState({ fen: effectiveFen, square: null, promotion: null })}
           >
             <div
               role="dialog"
               aria-modal="true"
-              aria-label="Choose promotion piece"
-              className="rounded-2xl bg-white border border-slate-200 shadow-xl p-4 w-full max-w-[260px]"
+              aria-label={t('board.choosePromotion')}
+              className="rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-xl p-4 w-full max-w-[260px]"
               onClick={(e) => e.stopPropagation()}
             >
-              <p className="text-xs font-bold text-slate-800 text-center mb-3">
-                Promote pawn to:
+              <p className="text-xs font-bold text-slate-800 dark:text-slate-100 text-center mb-3">
+                {t('board.promotePrompt')}
               </p>
               <div className="grid grid-cols-4 gap-2">
                 {PROMOTION_OPTIONS.map((opt) => {
@@ -403,14 +428,16 @@ export default function ChessBoard({
                     <button
                       key={opt.code}
                       type="button"
-                      aria-label={`Promote to ${opt.label}`}
+                      aria-label={t('board.promoteTo', { piece: opt.label })}
                       onClick={() => handleChoosePromotion(opt.code)}
-                      className="flex flex-col items-center gap-1 p-2 rounded-xl border border-slate-200 bg-[#F8FAFC] hover:bg-blue-50 hover:border-blue-400 transition-colors"
+                      className="flex flex-col items-center gap-1 p-2 rounded-xl border border-slate-200 dark:border-slate-600 bg-[#F8FAFC] dark:bg-slate-900 hover:bg-blue-50 dark:hover:bg-slate-700 hover:border-blue-400 transition-colors"
                     >
                       <span className="w-9 h-9 block">
                         <ChessPiece piece={pieceChar} />
                       </span>
-                      <span className="text-[10px] font-semibold text-slate-700">{opt.label}</span>
+                      <span className="text-[10px] font-semibold text-slate-700 dark:text-slate-200">
+                        {opt.label}
+                      </span>
                     </button>
                   )
                 })}
@@ -418,9 +445,9 @@ export default function ChessBoard({
               <button
                 type="button"
                 onClick={() => setSelectionState({ fen: effectiveFen, square: null, promotion: null })}
-                className="mt-3 w-full py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 transition-colors"
+                className="mt-3 w-full py-1.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
               >
-                Cancel
+                {t('buttons.cancel')}
               </button>
             </div>
           </div>

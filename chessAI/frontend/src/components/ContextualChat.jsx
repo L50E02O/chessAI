@@ -1,10 +1,5 @@
 import { useState } from 'react'
-
-const QUICK_PROMPTS = [
-  'Explain the key plan in this position',
-  'What are the main tactical threats?',
-  'Compare the top candidate moves',
-]
+import { useI18n } from '../i18n/I18nContext'
 
 export default function ContextualChat({
   mode = 'hybrid',
@@ -20,11 +15,26 @@ export default function ContextualChat({
   onClear,
   onOpenSettings,
 }) {
+  const { t } = useI18n()
   const [draft, setDraft] = useState('')
 
   const needsApiKey = Boolean(providerMeta?.requiresKey && !apiKey.trim())
   const modeTitle =
-    mode === 'hybrid' ? 'Hybrid Coach (Stockfish + AI)' : 'AI Coach'
+    mode === 'hybrid' ? t('chat.hybridTitle') : t('chat.title')
+
+  const quickPrompts = [
+    t('chat.quickPrompt1'),
+    t('chat.quickPrompt2'),
+    t('chat.quickPrompt3'),
+  ]
+
+  // Never render an empty assistant bubble when a request fails
+  const visibleMessages = messages.filter(
+    (msg) =>
+      msg.role !== 'assistant' ||
+      String(msg.content || '').trim().length > 0 ||
+      Boolean(msg.streaming && isStreaming)
+  )
 
   const handleSubmit = (e) => {
     e.preventDefault()
@@ -37,76 +47,80 @@ export default function ContextualChat({
   return (
     <section
       aria-label={modeTitle}
-      className="rounded-2xl border border-slate-200 bg-white shadow-sm flex flex-col overflow-hidden"
+      className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-sm flex flex-col overflow-hidden"
     >
       {/* Header */}
-      <div className="px-4 py-3 border-b border-slate-200 bg-[#F8FAFC] flex flex-col gap-2">
+      <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-900/60 flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-2">
             <span
-              className="inline-flex h-2 w-2 rounded-full bg-blue-600"
+              className="inline-flex h-2 w-2 rounded-full bg-blue-600 dark:bg-blue-400"
               aria-hidden="true"
             />
-            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-100">
               {modeTitle}
             </h2>
           </div>
 
           <div className="flex items-center gap-1.5">
-            <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 border border-blue-200 px-2.5 py-0.5 text-[11px] font-semibold text-blue-700">
-              {providerMeta?.label || 'Provider'}
+            <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 px-2.5 py-0.5 text-[11px] font-semibold text-blue-700 dark:text-blue-300">
+              {providerMeta?.label || t('settings.provider')}
               {activeModel ? ` · ${activeModel}` : ''}
             </span>
-            {messages.length > 0 && (
+            {visibleMessages.length > 0 && (
               <button
                 type="button"
                 onClick={() => onClear && onClear()}
-                className="rounded-lg px-2 py-0.5 text-[11px] font-semibold text-slate-500 hover:text-slate-900 hover:bg-slate-200/70 transition-colors"
+                className="rounded-lg px-2 py-0.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-slate-700 transition-colors"
               >
-                Clear chat
+                {t('buttons.clearChat')}
               </button>
             )}
           </div>
         </div>
 
         {/* Selectable FEN Context Badge */}
-        <div className="flex items-center gap-1.5 text-[11px] text-slate-600 bg-white border border-slate-200 rounded-lg px-2.5 py-1 overflow-x-auto">
-          <span className="font-semibold text-slate-500 shrink-0">FEN:</span>
-          <code className="font-mono text-slate-700 whitespace-nowrap">{fen}</code>
+        <div className="flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1 overflow-x-auto">
+          <span className="font-semibold text-slate-500 dark:text-slate-400 shrink-0">
+            {t('panels.fenLabel')}:
+          </span>
+          <code className="font-mono text-slate-700 dark:text-slate-200 whitespace-nowrap">
+            {fen}
+          </code>
         </div>
       </div>
 
       {/* Body / Messages */}
-      <div className="p-4 space-y-3 max-h-[380px] min-h-[220px] overflow-y-auto bg-white">
+      <div className="p-4 space-y-3 max-h-[380px] min-h-[220px] overflow-y-auto bg-white dark:bg-slate-800">
         {needsApiKey ? (
-          <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-center space-y-2.5">
-            <p className="text-xs font-semibold text-amber-900">
-              Configure your {providerMeta?.label || 'AI'} API key to start coaching
+          <div className="rounded-xl border border-amber-200 dark:border-amber-700/70 bg-amber-50 dark:bg-amber-950/50 p-4 text-center space-y-2.5">
+            <p className="text-xs font-semibold text-amber-900 dark:text-amber-100">
+              {t('chat.configurePrompt', { provider: providerMeta?.label || 'AI' })}
             </p>
-            <p className="text-xs text-amber-800 leading-relaxed">
-              Your key stays in memory by default (BYOK) and is never stored unless you opt in.
+            <p className="text-xs text-amber-800 dark:text-amber-200/90 leading-relaxed">
+              {t('chat.configureDesc')}
             </p>
             <button
               type="button"
               onClick={onOpenSettings}
               className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs transition-colors"
             >
-              Open Settings
+              {t('chat.openSettings')}
             </button>
           </div>
-        ) : messages.length === 0 ? (
+        ) : visibleMessages.length === 0 ? (
           <div className="py-4 space-y-3">
-            <p className="text-xs text-slate-500 text-center">
-              Ask about plans, tactics, or candidate moves for the current board position.
+            <p className="text-xs text-slate-500 dark:text-slate-400 text-center">
+              {t('chat.empty')}
             </p>
             <div className="flex flex-wrap justify-center gap-1.5">
-              {QUICK_PROMPTS.map((prompt) => (
+              {quickPrompts.map((prompt) => (
                 <button
                   key={prompt}
                   type="button"
                   disabled={isStreaming}
                   onClick={() => onSend(prompt)}
-                  className="rounded-full border border-slate-200 bg-[#F8FAFC] hover:bg-blue-50 hover:border-blue-300 px-3 py-1 text-xs text-slate-700 transition-colors"
+                  className="rounded-full border border-slate-200 dark:border-slate-600 bg-[#F8FAFC] dark:bg-slate-900 hover:bg-blue-50 dark:hover:bg-slate-700 hover:border-blue-300 dark:hover:border-blue-500 px-3 py-1 text-xs text-slate-700 dark:text-slate-200 transition-colors"
                 >
                   {prompt}
                 </button>
@@ -114,7 +128,7 @@ export default function ContextualChat({
             </div>
           </div>
         ) : (
-          messages.map((msg) => {
+          visibleMessages.map((msg) => {
             const isUser = msg.role === 'user'
             const validation = msg.moveValidation
             return (
@@ -126,14 +140,14 @@ export default function ContextualChat({
                   className={`max-w-[92%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-wrap break-words ${
                     isUser
                       ? 'bg-blue-600 text-white rounded-br-sm'
-                      : 'bg-[#F8FAFC] text-slate-800 border border-slate-200 rounded-bl-sm'
+                      : 'bg-[#F8FAFC] dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-bl-sm'
                   }`}
                 >
-                  {msg.content || (msg.streaming ? 'Thinking...' : '')}
+                  {msg.content || (msg.streaming ? t('chat.thinking') : '')}
                   {msg.streaming && (
                     <span
                       aria-hidden="true"
-                      className="inline-block w-1.5 h-3.5 ml-1 align-middle bg-blue-600 animate-pulse rounded-xs"
+                      className="inline-block w-1.5 h-3.5 ml-1 align-middle bg-blue-600 dark:bg-blue-400 animate-pulse rounded-xs"
                     />
                   )}
                 </div>
@@ -142,8 +156,10 @@ export default function ContextualChat({
                 {!isUser && validation && (
                   <div className="w-full max-w-[92%] space-y-1.5">
                     {validation.legalMoves.length > 0 && (
-                      <div className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-[11px] font-medium text-emerald-800">
-                        <span className="font-bold text-emerald-700">Legal:</span>
+                      <div className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-700/70 px-2.5 py-1 text-[11px] font-medium text-emerald-800 dark:text-emerald-200">
+                        <span className="font-bold text-emerald-700 dark:text-emerald-300">
+                          {t('chat.legal')}
+                        </span>
                         <span className="font-mono">{validation.legalMoves.join(', ')}</span>
                       </div>
                     )}
@@ -151,13 +167,13 @@ export default function ContextualChat({
                     {validation.hasIllegal && (
                       <div
                         role="alert"
-                        className="rounded-lg bg-red-50 border border-red-200 px-2.5 py-1.5 text-[11px] font-medium text-red-800"
+                        className="rounded-lg bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-800 px-2.5 py-1.5 text-[11px] font-medium text-red-800 dark:text-red-200"
                       >
-                        <strong className="font-bold text-red-700">
-                          Illegal move suggested by AI:
+                        <strong className="font-bold text-red-700 dark:text-red-300">
+                          {t('chat.illegalWarning')}
                         </strong>{' '}
                         <span className="font-mono">{validation.illegalMoves.join(', ')}</span>{' '}
-                        — verify on the board before playing.
+                        {t('chat.verifyBeforePlaying')}
                       </div>
                     )}
                   </div>
@@ -170,7 +186,7 @@ export default function ContextualChat({
         {error && (
           <div
             role="alert"
-            className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800"
+            className="rounded-xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-950/60 px-3 py-2 text-xs text-red-800 dark:text-red-200"
           >
             {error}
           </div>
@@ -180,10 +196,10 @@ export default function ContextualChat({
       {/* Input Form */}
       <form
         onSubmit={handleSubmit}
-        className="p-3 border-t border-slate-200 bg-[#F8FAFC] flex items-center gap-2"
+        className="p-3 border-t border-slate-200 dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-900/60 flex items-center gap-2"
       >
         <label htmlFor="ai-chat-input" className="sr-only">
-          Ask ChessAI Coach
+          {t('chat.askCoach')}
         </label>
         <input
           id="ai-chat-input"
@@ -191,12 +207,8 @@ export default function ContextualChat({
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           disabled={needsApiKey || isStreaming}
-          placeholder={
-            needsApiKey
-              ? 'Configure API key in Settings first...'
-              : 'Ask about this position...'
-          }
-          className="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600 disabled:bg-slate-100 disabled:text-slate-400"
+          placeholder={needsApiKey ? t('chat.configureFirst') : t('chat.placeholder')}
+          className="flex-1 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:border-blue-600 dark:focus:border-blue-400 focus:outline-none focus:ring-1 focus:ring-blue-600 dark:focus:ring-blue-400 disabled:bg-slate-100 dark:disabled:bg-slate-900 disabled:text-slate-400"
         />
 
         {isStreaming ? (
@@ -205,7 +217,7 @@ export default function ContextualChat({
             onClick={onStop}
             className="rounded-xl bg-red-600 hover:bg-red-700 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-colors"
           >
-            Stop
+            {t('buttons.stop')}
           </button>
         ) : (
           <button
@@ -213,7 +225,7 @@ export default function ContextualChat({
             disabled={needsApiKey || !draft.trim()}
             className="rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-colors"
           >
-            Send
+            {t('buttons.send')}
           </button>
         )}
       </form>
