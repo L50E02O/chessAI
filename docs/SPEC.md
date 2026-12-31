@@ -1,50 +1,52 @@
 # Functional & Technical Specification — chessAI
 
-> **Estado:** Borrador para aprobación (Fin de Fase 2 — SDD)  
-> **Base:** Hallazgos de [`docs/TECHNICAL_DISCOVERY.md`](TECHNICAL_DISCOVERY.md) y [`docs/AUDIT_BASELINE.md`](AUDIT_BASELINE.md)
+> 🌐 **English** | [Leer en Español](es/SPEC.md)
+
+> **Status:** Draft for approval (End of Phase 2 — SDD)  
+> **Basis:** Findings from [`docs/TECHNICAL_DISCOVERY.md`](TECHNICAL_DISCOVERY.md) and [`docs/AUDIT_BASELINE.md`](AUDIT_BASELINE.md)
 
 ---
 
-## 1. Problema y Alcance
+## 1. Problem Statement & Scope
 
-`chessAI` (`chess-vision-fast`) cuenta actualmente con un núcleo funcional de análisis local con Stockfish y detección CV de capturas, pero presenta:
-1. Errores críticos de validación FEN (posiciones con jaque opuesto crashean Stockfish), concurrencia (`AbortController` con race condition), sincronización de estado (`Turn` toggle, OCR fallido) y seguridad (`CORS *` con credenciales, HTTP 200 en errores).
-2. Ausencia total de capacidades de IA desacopladas (BYOK, descubrimiento dinámico de modelos, streaming, chat contextualizado, modo Híbrido Stockfish + LLM con validación de jugadas legales).
-3. Interfaz sobrecargada en modo oscuro con problemas de accesibilidad y solapamientos en móvil.
-4. Ausencia de pruebas E2E con Playwright, Golden Dataset y pipeline CI/CD.
+`chessAI` (`chess-vision-fast`) currently has a working local Stockfish analysis core and CV screenshot detection, but suffers from:
+1. Critical defects in FEN validation (opposite-check positions crash Stockfish), concurrency (`AbortController` race condition), state synchronization (`Turn` toggle, failed OCR), and security (`CORS *` with credentials, HTTP 200 on errors).
+2. Complete absence of decoupled AI capabilities (BYOK, dynamic model discovery, streaming, contextual chat, Hybrid Stockfish + LLM mode with legal move validation).
+3. Cluttered dark-mode UI with accessibility gaps and mobile layout overlaps.
+4. No Playwright E2E tests, no Golden Dataset, and no CI/CD pipeline.
 
-El objetivo es evolucionar `chessAI` preservando sus funcionalidades reales (tablero interactivo, importación FEN/PGN, OCR de imágenes, Stockfish local) e incorporando una arquitectura limpia, modular, verificable y demostrable para portafolio QA Automation / SDET.
+The goal is to evolve `chessAI` while preserving its working features (interactive board, FEN/PGN import, image OCR, local Stockfish) and introducing a clean, modular, verifiable architecture suitable for a QA Automation / SDET portfolio.
 
 ---
 
-## 2. Matriz de Criterios de Aceptación (20 Criterios)
+## 2. Acceptance Criteria Matrix (20 Criteria)
 
-| ID | Descripción | Prioridad | Resultado esperado | Método de verificación | Evidencia necesaria |
+| ID | Description | Priority | Expected Outcome | Verification Method | Required Evidence |
 |---|---|---|---|---|---|
-| **AC-01** | **Carga inicial** | Crítica | La app carga sin errores de consola/red, muestra el tablero en posición inicial, consulta `/api/engine` y refleja el estado real del motor Stockfish. | Playwright E2E + Playwright MCP | Screenshot + log de consola (0 errores) + test E2E. |
-| **AC-02** | **Tablero interactivo** | Crítica | Permite mover piezas legales (click-to-move con resaltado de casillas legales, enroque, captura al paso y selección de promoción), girar tablero, navegar historial clickeando jugadas y sincronizar el cambio de turno con `chess.js`. | Vitest + Playwright E2E | Tests de componente/E2E verificando movimientos, turno y navegación. |
-| **AC-03** | **Entrada manual FEN / PGN** | Crítica | El usuario puede introducir FEN o PGN desde un control accesible; FEN/PGN válidos actualizan tablero e historial; errores muestran feedback claro sin prefijos duplicados y el modal se reinicia limpio al reabrirse. | Vitest + Playwright E2E | Tests de `ImportModal` + E2E con FEN válido/inválido y PGN. |
-| **AC-04** | **Sanitización FEN** | Crítica | FEN incompletos (p. ej. solo tablero) se normalizan con advertencias visibles; FEN corruptos o posiciones ilegales (sin rey, múltiples reyes, peones en fila 1/8 sin déficit, **jaque opuesto `STATUS_OPPOSITE_CHECK`**, en passant inválido) son rechazados con HTTP 400/422 y mensaje legible sin crashear Stockfish. | Pytest (Golden Dataset) + Vitest + E2E | Suite Golden Dataset pasando 100% + prueba de rechazo sin crash. |
-| **AC-05** | **Importación de imágenes (OCR)** | Alta | Subir, arrastrar o pegar una imagen respeta el selector `OCR Dir` (`auto`/`front`/`back`), muestra resultado o error limpio sin dejar estado pegado ni evaluación obsoleta, y no intercepta `Ctrl+V` cuando hay un modal/input de texto enfocado. | Pytest + Vitest + Playwright E2E | Test de `UploadImage` + E2E con respuesta mockeada y real. |
-| **AC-06** | **Inicialización de Stockfish** | Crítica | El backend descubre Stockfish (`STOCKFISH_PATH`, `app/bin/`, `shutil.which`, rutas comunes), gestiona el motor de forma segura (lock/concurrencia y timeout) y reporta nombre real y disponibilidad en `GET /api/engine`. | Pytest (unit + integration) | Tests de `stockfish_engine` y `/api/engine` (disponible y ausente). |
-| **AC-07** | **Análisis de posiciones** | Crítica | Stockfish analiza la posición preservando castling, en passant y turno reales del FEN (sin corromper historial), respeta profundidad acotada (`1..24`) y muestra evaluación exacta (`+cp`, `-cp`, `M+n` White, `M-n` Black) y `EvalBar` sincronizada. | Pytest + Vitest + E2E | Tests unitarios + captura de mate para blancas y negras. |
-| **AC-08** | **Sugerencia de mejores jugadas** | Alta | Muestra hasta 3 líneas Multi-PV con mejor jugada UCI/SAN, flecha geométricamente correcta (curva solo para caballos, recta para diagonales/ortogonales) y sin cubrir el tablero en móvil/escritorio. | Vitest + Playwright E2E + MCP | Test de geometría de flechas + screenshot desktop/móvil. |
-| **AC-09** | **Modo Stockfish** | Crítica | Funciona 100% offline/local sin ninguna API key ni proveedor IA configurado. | Playwright E2E + MCP | Flujo completo sin credenciales IA. |
-| **AC-10** | **Modo IA** | Alta | Permite conversar con el proveedor IA seleccionado enviando el contexto de la posición actual (FEN, turno, historial reciente) sin requerir análisis previo de Stockfish. | Vitest + Playwright E2E (contrato mockeado) | Test de payload de contrato + flujo E2E en modo IA. |
-| **AC-11** | **Modo Híbrido** | Crítica | Ejecuta/consume datos objetivos de Stockfish (FEN, turno, evaluación, mejores jugadas, variantes PV) y los inyecta en el prompt del LLM para explicar alternativas y responder preguntas del usuario. | Vitest + Pytest + Playwright E2E | Test verificando inyección de contexto Stockfish en el request al LLM. |
-| **AC-12** | **Configuración BYOK** | Crítica | Las API keys viven solo en memoria de sesión por defecto; la persistencia en `localStorage` requiere consentimiento explícito con advertencia de seguridad; ninguna clave aparece en logs, capturas, commits ni mensajes de error. | Vitest + Pytest + Playwright E2E | Tests de almacenamiento/consentimiento + sanitización de errores/logs. |
-| **AC-13** | **Descubrimiento dinámico de modelos** | Crítica | El usuario selecciona proveedor, ingresa API key (y Base URL si aplica) y pulsa "Fetch Models"; se consulta el endpoint real del proveedor, se filtran modelos aptos para chat, se cachea en sesión y se ofrece entrada manual de ID como alternativa. | Vitest + Pytest + Playwright E2E (contratos mockeados) | Tests por cada adaptador de proveedor + UI de selección/fallback manual. |
-| **AC-14** | **Streaming de respuestas** | Alta | Las respuestas de IA se muestran progresivamente por chunks (SSE / `ReadableStream`) con indicador visual de streaming activo y botón de detener. | Vitest + Playwright E2E (SSE mockeado) | Test de chunks incrementales y renderizado progresivo. |
-| **AC-15** | **Chat contextualizado** | Alta | Mantiene historial de conversación asociado a la partida/posición, permite preguntas de seguimiento, limpia/reinicia contexto al cambiar radicalmente o a petición del usuario, y muestra la posición de referencia. | Vitest + Playwright E2E | Tests de flujo multi-turno en chat contextual. |
-| **AC-16** | **Validación de jugadas propuestas por IA** | Crítica | Un validador determinista (`chess.js`) analiza las jugadas (SAN/UCI) recomendadas por la IA contra el FEN actual: distingue jugadas legales de ilegales y alerta visualmente al usuario si la IA sugiere una jugada ilegal, impidiendo que se presente como recomendación válida. | Vitest (unit) + Playwright E2E | Tests con respuestas IA conteniendo jugadas legales e ilegales. |
-| **AC-17** | **Cancelación de solicitudes** | Crítica | Tanto el análisis de Stockfish como el streaming de IA pueden cancelarse explícitamente (botón Stop/Cancel) o implícitamente al cambiar posición/profundidad usando `AbortController`, liberando el estado de carga inmediatamente. | Vitest + Playwright E2E | Tests de cancelación en vuelo (Stockfish y streaming). |
-| **AC-18** | **Prevención de respuestas obsoletas** | Crítica | Mediante `requestId` monotónico y verificación antes de aplicar estado, respuestas fuera de orden o de posiciones anteriores **nunca** sobrescriben el análisis ni el chat de la posición actual. | Vitest (tests de concurrencia) + Playwright E2E | Tests deterministas con promesas diferidas fuera de orden. |
-| **AC-19** | **Manejo de errores** | Alta | Estados claros y accionables para: motor no disponible, posición inválida, API key ausente/inválida (401/403), rate limit (429), timeout/red caída, modelo no disponible, sin exponer stack traces ni secretos. | Pytest + Vitest + Playwright E2E | Tests de normalización de errores + capturas de estados de error. |
-| **AC-20** | **Responsive y accesibilidad** | Alta | Interfaz centrada en el tablero (paleta clara `#F8FAFC` / `#EDF2F7` + acento), operable en escritorio (`1440px`), tablet (`768px`) y móvil (`390px`) sin solapamientos; casillas y modales con roles ARIA, foco y soporte de teclado (`Escape`, `Enter`). | Playwright E2E + Playwright MCP | Capturas desktop/tablet/móvil + verificación de roles ARIA/teclado. |
+| **AC-01** | **Initial load** | Critical | App loads with zero console/network errors, renders the board in the starting position, queries `/api/engine`, and reflects actual Stockfish availability. | Playwright E2E + Playwright MCP | Screenshot + console log (0 errors) + E2E test. |
+| **AC-02** | **Interactive board** | Critical | Supports legal moves (click-to-move with legal square highlights, castling, en passant, and promotion picker), board flip, clickable move history navigation, and synchronized turn toggle with `chess.js`. | Vitest + Playwright E2E | Component/E2E tests verifying moves, turn toggle, and navigation. |
+| **AC-03** | **Manual FEN / PGN input** | Critical | User can input FEN or PGN from an accessible control; valid FEN/PGN updates board and history; errors display clear feedback without duplicated prefixes, and the modal resets cleanly on reopen. | Vitest + Playwright E2E | `ImportModal` tests + E2E with valid/invalid FEN and PGN. |
+| **AC-04** | **FEN sanitization** | Critical | Incomplete FENs (e.g., board placement only) are normalized with visible warnings; corrupted FENs or illegal positions (missing king, multiple kings, pawns on ranks 1/8 without deficit, **opposite check `STATUS_OPPOSITE_CHECK`**, invalid en passant) are rejected with HTTP 400/422 and a readable message without crashing Stockfish. | Pytest (Golden Dataset) + Vitest + E2E | Golden Dataset suite passing 100% + crash-free rejection test. |
+| **AC-05** | **Image import (OCR)** | High | Uploading, dragging, or pasting an image honors the `OCR Dir` selector (`auto`/`front`/`back`), displays results or a clean error without stuck loading state or stale evaluation, and does not intercept `Ctrl+V` when a modal or text input is focused. | Pytest + Vitest + Playwright E2E | `UploadImage` test + E2E with mocked and real responses. |
+| **AC-06** | **Stockfish initialization** | Critical | Backend discovers Stockfish (`STOCKFISH_PATH`, `app/bin/`, `shutil.which`, common paths), manages the engine safely (lock/concurrency and timeout), and reports the real engine name and availability at `GET /api/engine`. | Pytest (unit + integration) | `stockfish_engine` and `/api/engine` tests (available and missing). |
+| **AC-07** | **Position analysis** | Critical | Stockfish analyzes the position preserving actual FEN castling, en passant, and side to move (without corrupting history), enforces bounded depth (`1..24`), and renders accurate scores (`+cp`, `-cp`, `M+n` White, `M-n` Black) with a synchronized `EvalBar`. | Pytest + Vitest + E2E | Unit tests + screenshots of mate for White and Black. |
+| **AC-08** | **Best-move suggestions** | High | Displays up to 3 Multi-PV lines with best UCI/SAN move, geometrically accurate arrow (curved only for knights, straight for diagonals/orthogonals), without overlapping the board on mobile or desktop. | Vitest + Playwright E2E + MCP | Arrow geometry test + desktop/mobile screenshots. |
+| **AC-09** | **Stockfish mode** | Critical | Works 100% offline/locally with zero API keys or AI providers configured. | Playwright E2E + MCP | Full flow executed without AI credentials. |
+| **AC-10** | **AI mode** | High | Enables chatting with the selected AI provider by sending current position context (FEN, side to move, recent move history) without requiring prior Stockfish analysis. | Vitest + Playwright E2E (mocked contract) | Contract payload test + E2E flow in AI mode. |
+| **AC-11** | **Hybrid mode** | Critical | Runs/consumes objective Stockfish data (FEN, side to move, evaluation, best moves, PV lines) and injects it into the LLM prompt to explain alternatives and answer user questions. | Vitest + Pytest + Playwright E2E | Test verifying Stockfish context injection into the LLM request. |
+| **AC-12** | **BYOK configuration** | Critical | API keys reside only in session memory by default; persisting to `localStorage` requires explicit consent with a security warning; no key ever appears in logs, screenshots, commits, or error messages. | Vitest + Pytest + Playwright E2E | Storage/consent tests + error/log redaction tests. |
+| **AC-13** | **Dynamic model discovery** | Critical | User selects a provider, enters an API key (and Base URL if applicable), and clicks "Fetch Models"; the real provider endpoint is queried, chat-capable models are filtered, results are cached per session, and manual Model ID entry is available as fallback. | Vitest + Pytest + Playwright E2E (mocked contracts) | Tests per provider adapter + UI selection/manual fallback. |
+| **AC-14** | **Response streaming** | High | AI responses render progressively by chunks (SSE / `ReadableStream`) with an active streaming indicator and a stop button. | Vitest + Playwright E2E (mocked SSE) | Incremental chunk and progressive rendering test. |
+| **AC-15** | **Contextual chat** | High | Maintains conversation history scoped to the game/position, supports follow-up questions, clears/resets context on major position changes or user request, and displays the reference position. | Vitest + Playwright E2E | Multi-turn contextual chat flow tests. |
+| **AC-16** | **AI-proposed move validation** | Critical | A deterministic validator (`chess.js`) checks moves (SAN/UCI) recommended by the AI against the current FEN: distinguishes legal from illegal moves and visually alerts the user if the AI suggests an illegal move, preventing it from being presented as a valid recommendation. | Vitest (unit) + Playwright E2E | Tests with AI responses containing legal and illegal moves. |
+| **AC-17** | **Request cancellation** | Critical | Both Stockfish analysis and AI streaming can be cancelled explicitly (Stop/Cancel button) or implicitly on position/depth changes via `AbortController`, releasing loading state immediately. | Vitest + Playwright E2E | In-flight cancellation tests (Stockfish and streaming). |
+| **AC-18** | **Stale response prevention** | Critical | Using a monotonic `requestId` verified before applying state, out-of-order responses or responses from previous positions **never** overwrite the current position's analysis or chat. | Vitest (concurrency tests) + Playwright E2E | Deterministic tests with out-of-order deferred promises. |
+| **AC-19** | **Error handling** | High | Clear, actionable states for: unavailable engine, invalid position, missing/invalid API key (401/403), rate limit (429), timeout/network failure, unavailable model — without exposing stack traces or secrets. | Pytest + Vitest + Playwright E2E | Error normalization tests + error state screenshots. |
+| **AC-20** | **Responsive & accessibility** | High | Board-centric UI (light palette `#F8FAFC` / `#EDF2F7` + accent), operable across desktop (`1440px`), tablet (`768px`), and mobile (`390px`) with no overlaps; squares and modals feature ARIA roles, focus handling, and keyboard support (`Escape`, `Enter`). | Playwright E2E + Playwright MCP | Desktop/tablet/mobile screenshots + ARIA/keyboard verification. |
 
 ---
 
-## 3. Arquitectura Objetivo
+## 3. Target Architecture
 
 ```mermaid
 flowchart TB
@@ -91,77 +93,77 @@ flowchart TB
     AdaptersFE -- "REST + SSE Stream + AbortSignal" --> AiProxyRoutes
 ```
 
-### Decisiones Arquitectónicas Clave
-1. **Separación de responsabilidades:** Se extrae toda la lógica de negocio fuera de `App.jsx` hacia hooks y servicios puros (`src/hooks/`, `src/services/`, `src/lib/`).
-2. **Backend Proxy Stateless para IA (CORS-safe):**
-   - **Problema real de CORS:** En navegadores, **OpenAI**, **Anthropic** (requiere header `anthropic-dangerous-direct-browser-access: true` y sigue bloqueado en muchos entornos), **Groq** y endpoints **Custom/Ollama** remotos aplican restricciones CORS estrictas.
-   - **Solución:** Aprovechando que `chessAI` ya tiene backend FastAPI, el backend expone dos endpoints stateless (`/api/ai/models` y `/api/ai/chat/stream`) con adaptadores independientes por proveedor (`app/ai/providers/`). La API key viaja en cabecera/body HTTPS/localhost únicamente durante la solicitud, **nunca se guarda en disco/RAM global ni se escribe en logs**, y cualquier error upstream se sanitiza antes de volver al cliente.
-   - **Transparencia:** Si alguien despliega solo el frontend sin backend, los adaptadores documentan la limitación CORS; con el backend local/Docker, todos los proveedores funcionan sin errores CORS.
-3. **Motor Stockfish estable y seguro:**
-   - Se elimina la mutación de `move_history_uci` con jugadas sugeridas y la sobreescritura de castling/en passant en `StockfishService`.
-   - `StockfishEngine` añade búsqueda en `PATH` (`shutil.which`), límite de profundidad validado (`1 <= depth <= 24`), timeout configurable, lock para evitar contención descontrolada y `STATUS_OPPOSITE_CHECK` en `UNRECOVERABLE_MASK`.
-   - Se eliminan los restos muertos (`GeminiVisionDetector` roto y variables sin uso).
+### Key Architectural Decisions
+1. **Separation of concerns:** Extract all business logic out of `App.jsx` into dedicated hooks and pure services (`src/hooks/`, `src/services/`, `src/lib/`).
+2. **Stateless Backend AI Proxy (CORS-safe):**
+   - **Real CORS constraint:** In browsers, **OpenAI**, **Anthropic** (requires the `anthropic-dangerous-direct-browser-access: true` header and remains blocked in many environments), **Groq**, and remote **Custom/Ollama** endpoints enforce strict CORS policies.
+   - **Solution:** Leveraging the existing backend, expose two stateless endpoints (`/api/ai/models` and `/api/ai/chat/stream`) with independent provider adapters (`app/ai/providers/`). The API key travels over HTTPS/localhost headers/body solely for the duration of the request, is **never persisted to disk/global RAM or written to logs**, and any upstream error is sanitized before returning to the client.
+   - **Transparency:** If someone deploys only the frontend without the backend, the adapters document the CORS limitation; with the local/Docker backend, all providers work seamlessly without CORS errors.
+3. **Stable & safe Stockfish engine:**
+   - Remove mutation of `move_history_uci` with suggested moves and removal of castling/en passant overwrites in `StockfishService`.
+   - `StockfishEngine` adds `PATH` lookup (`shutil.which`), validated depth bounds (`1 <= depth <= 24`), configurable timeout, locking to prevent unbounded contention, and `STATUS_OPPOSITE_CHECK` in `UNRECOVERABLE_MASK`.
+   - Remove dead remnants (broken `GeminiVisionDetector` and unused variables).
 
 ---
 
-## 4. Proveedores de IA y Descubrimiento Dinámico de Modelos
+## 4. AI Providers & Dynamic Model Discovery
 
-| Proveedor | Endpoint Modelos (`GET`) | Endpoint Chat (`POST`) | Autenticación | Streaming | Filtrado Chat | Notas CORS (Directo vs Proxy Backend) |
+| Provider | Models Endpoint (`GET`) | Chat Endpoint (`POST`) | Authentication | Streaming | Chat Filtering | CORS Notes (Direct vs. Backend Proxy) |
 |---|---|---|---|---|---|---|
-| **OpenAI** | `https://api.openai.com/v1/models` | `/v1/chat/completions` | `Authorization: Bearer <key>` | SSE (`stream: true`) | Excluir `embedding`, `whisper`, `tts`, `dall-e`, `moderation`, `omni-moderation`, `babbage`, `davinci` | Bloqueado en browser -> **via Proxy Backend** |
-| **OpenAI-Compatible / Custom** | `<baseUrl>/models` | `<baseUrl>/chat/completions` | `Authorization: Bearer <key>` (opcional) | SSE (`stream: true`) | Mismo filtro heurístico + fallback manual | Variable -> **via Proxy Backend** |
-| **Groq** | `https://api.groq.com/openai/v1/models` | `/openai/v1/chat/completions` | `Authorization: Bearer <key>` | SSE (`stream: true`) | Excluir `whisper`, `guard`, `playai-tts` | Restringido -> **via Proxy Backend** |
-| **OpenRouter** | `https://openrouter.ai/api/v1/models` | `/api/v1/chat/completions` | `Authorization: Bearer <key>` | SSE (`stream: true`) | Usar metadatos `architecture.modality` (texto) | Permite CORS -> **unificado via Proxy Backend** |
-| **Ollama (Local)** | `<baseUrl>/api/tags` (default `http://localhost:11434`) | `<baseUrl>/api/chat` | Ninguna (opcional Bearer) | NDJSON stream -> normalizado a SSE | Excluir modelos con `embed` en nombre | Requiere `OLLAMA_ORIGINS` en browser -> **via Proxy Backend** |
-| **Anthropic** | `https://api.anthropic.com/v1/models` | `https://api.anthropic.com/v1/messages` | `x-api-key: <key>` + `anthropic-version: 2023-06-01` | SSE (`stream: true`, `content_block_delta`) | Todos los modelos `type: "model"` (Claude) | Requiere header especial en browser -> **via Proxy Backend** |
-| **Google Gemini** | `https://generativelanguage.googleapis.com/v1beta/models` | `/v1beta/models/{model}:streamGenerateContent?alt=sse` | `x-goog-api-key: <key>` | SSE (`alt=sse`) | Filtrar `supportedGenerationMethods` incluya `generateContent` | Permite CORS -> **unificado via Proxy Backend** |
+| **OpenAI** | `https://api.openai.com/v1/models` | `/v1/chat/completions` | `Authorization: Bearer <key>` | SSE (`stream: true`) | Exclude `embedding`, `whisper`, `tts`, `dall-e`, `moderation`, `omni-moderation`, `babbage`, `davinci` | Blocked in browser -> **via Backend Proxy** |
+| **OpenAI-Compatible / Custom** | `<baseUrl>/models` | `<baseUrl>/chat/completions` | `Authorization: Bearer <key>` (optional) | SSE (`stream: true`) | Same heuristic filter + manual fallback | Varies -> **via Backend Proxy** |
+| **Groq** | `https://api.groq.com/openai/v1/models` | `/openai/v1/chat/completions` | `Authorization: Bearer <key>` | SSE (`stream: true`) | Exclude `whisper`, `guard`, `playai-tts` | Restricted -> **via Backend Proxy** |
+| **OpenRouter** | `https://openrouter.ai/api/v1/models` | `/api/v1/chat/completions` | `Authorization: Bearer <key>` | SSE (`stream: true`) | Use `architecture.modality` metadata (text) | Allows CORS -> **unified via Backend Proxy** |
+| **Ollama (Local)** | `<baseUrl>/api/tags` (default `http://localhost:11434`) | `<baseUrl>/api/chat` | None (optional Bearer) | NDJSON stream -> normalized to SSE | Exclude models containing `embed` in name | Requires `OLLAMA_ORIGINS` in browser -> **via Backend Proxy** |
+| **Anthropic** | `https://api.anthropic.com/v1/models` | `https://api.anthropic.com/v1/messages` | `x-api-key: <key>` + `anthropic-version: 2023-06-01` | SSE (`stream: true`, `content_block_delta`) | All `type: "model"` models (Claude) | Requires special header in browser -> **via Backend Proxy** |
+| **Google Gemini** | `https://generativelanguage.googleapis.com/v1beta/models` | `/v1beta/models/{model}:streamGenerateContent?alt=sse` | `x-goog-api-key: <key>` | SSE (`alt=sse`) | Filter `supportedGenerationMethods` includes `generateContent` | Allows CORS -> **unified via Backend Proxy** |
 
-**Reglas de descubrimiento dinámico:**
-- Ningún proveedor depende de una lista estática como fuente principal.
-- Los modelos descubiertos se cachean en memoria de sesión (por clave `provider + baseUrl + keyHash`) con botón **Refresh** y un campo **Manual Model ID** como fallback si el endpoint `/models` no está disponible en un servidor custom.
+**Dynamic discovery rules:**
+- No provider relies on a static hardcoded list as its primary source.
+- Discovered models are cached in session memory (keyed by `provider + baseUrl + keyHash`) with a **Refresh** button and a **Manual Model ID** input as fallback when `/models` is unavailable on a custom server.
 
 ---
 
-## 5. Estrategia de Concurrencia y Consistencia
+## 5. Concurrency & Consistency Strategy
 
-1. **Canales independientes:** Un `AbortController` + `requestId` para análisis de Stockfish y otro independiente para chat/streaming IA.
-2. **Protocolo anti-obsolescencia:**
+1. **Independent channels:** One `AbortController` + `requestId` for Stockfish analysis and a separate independent one for AI chat/streaming.
+2. **Anti-staleness protocol:**
    ```js
    const reqId = ++latestRequestIdRef.current;
    abortControllerRef.current?.abort();
    const controller = new AbortController();
    abortControllerRef.current = controller;
    // ... await fetch(..., { signal: controller.signal })
-   if (reqId !== latestRequestIdRef.current) return; // Descarta respuesta obsoleta
+   if (reqId !== latestRequestIdRef.current) return; // Discard stale response
    ```
-3. **Limpieza segura en `finally`:** Solo ejecuta `setIsLoading(false)` y `abortControllerRef.current = null` si `reqId === latestRequestIdRef.current`.
-4. **Cambio rápido de FEN:** Al cambiar el tablero o importar FEN, se aborta el análisis Stockfish anterior inmediatamente y, si hay un stream de chat en curso vinculado a la posición previa, se ofrece/cancela o se etiqueta claramente con el FEN al que pertenece.
+3. **Safe `finally` cleanup:** Only executes `setIsLoading(false)` and `abortControllerRef.current = null` if `reqId === latestRequestIdRef.current`.
+4. **Rapid FEN changes:** Whenever the board changes or a FEN is imported, any in-flight Stockfish analysis is immediately aborted; if a chat stream tied to the previous position is active, it is cancelled or clearly tagged with the FEN it belongs to.
 
 ---
 
-## 6. Seguridad BYOK
+## 6. BYOK Security
 
-- **Almacenamiento por defecto:** Solo en estado React en memoria (se borra al recargar/cerrar pestaña).
-- **Persistencia opcional:** Checkbox desmarcado por defecto *"Remember API key in this browser (localStorage)"* acompañado de advertencia explícita sobre riesgos de almacenamiento local (XSS/acceso físico). Botón *"Clear saved key"* visible cuando esté activo.
-- **Redacción de secretos:** Helper `sanitizeErrorMessage(msg, secret?)` en frontend y backend que reemplaza cualquier aparición de API keys (`sk-...`, `gsk_...`, `AIza...`, `sk-ant-...`, o el valor exacto de la key actual) por `[REDACTED]` antes de renderizar o loguear.
-- **Zero-logging en backend:** El proxy IA nunca loguea cabeceras `Authorization`, `x-api-key`, `x-goog-api-key` ni campos `api_key`.
-- **SSRF / Custom Base URL:** Validar esquema `http://` o `https://` en `base_url` del proxy y rechazar esquemas inválidos (`file://`, `ftp://`, etc.).
+- **Default storage:** React in-memory state only (cleared on reload/tab close).
+- **Optional persistence:** Checkbox unchecked by default (*"Remember API key in this browser (localStorage)"*) accompanied by an explicit warning about local storage risks (XSS/physical access). A *"Clear saved key"* button is visible when active.
+- **Secret redaction:** `sanitizeErrorMessage(msg, secret?)` helper in both frontend and backend replaces any occurrence of API keys (`sk-...`, `gsk_...`, `AIza...`, `sk-ant-...`, or the exact active key value) with `[REDACTED]` prior to rendering or logging.
+- **Backend zero-logging:** The AI proxy never logs `Authorization`, `x-api-key`, `x-goog-api-key` headers or `api_key` fields.
+- **SSRF / Custom Base URL:** Validate `http://` or `https://` scheme on proxy `base_url` and reject invalid schemes (`file://`, `ftp://`, etc.).
 
 ---
 
-## 7. Rediseño UI/UX y Estandarización del Proyecto
+## 7. UI/UX Redesign & Project Standardization
 
-- **Branding oficial:** El nombre de la aplicación y título de la página pasa a ser **`ChessAI`** (reemplazando `Chess Vision Fast` en `index.html`, header, títulos, FastAPI app title y `README.md`).
-- **Gestor de paquetes bloqueado a Bun (`bun` 1.3.x):**
-  - Se migra `chess-vision-fast/frontend` de `npm` a **`bun`** (`bun.lock` en lugar de `package-lock.json`).
-  - Se bloquea el uso exclusivo de Bun para futuras clonaciones/instalaciones mediante:
-    - `"packageManager": "bun@1.3.5"` en `package.json`.
-    - Script `preinstall` que verifica `npm_execpath` y aborta con error claro si se intenta instalar con `npm`, `yarn` o `pnpm`.
-    - Actualización de `Dockerfile`, `run_frontend.py`, GitHub Actions (`oven-sh/setup-bun`) y `README.md` para usar `bun install --frozen-lockfile` y `bun run ...`.
-- **Paleta clara y limpia:** Fondo principal `#F8FAFC`, superficies secundarias `#EDF2F7`, tarjetas `#FFFFFF` con bordes `#E2E8F0`, texto principal `#0F172A`, secundario `#475569`, acento principal índigo/esmeralda (`#2563EB` / `#059669` con contraste WCAG AA).
-- **Jerarquía principal:**
-  1. **Tablero interactivo + EvalBar** (protagonista central, sin badges solapando casillas, `EvalBar` emparejada a la altura del tablero).
-  2. **Barra de posición FEN + botón Import FEN/PGN + Upload OCR** (limpia y accesible, sin ocupar media pantalla).
-  3. **Selector de modo prominente:** `Stockfish` | `AI` | `Hybrid`.
-  4. **Panel de análisis (Multi-PV + historial clickable)** y **Chat contextualizado** con streaming y badges de validación de jugadas.
-- **Drawer de Configuración Avanzada:** Proveedor, API Key (BYOK + consentimiento), Base URL, Descubrimiento de modelos + input manual, Profundidad Stockfish (`8..22`), Temperatura IA (`0.0..1.0`).
+- **Official branding:** Application name and page title become **`ChessAI`** (replacing `Chess Vision Fast` in `index.html`, header, titles, FastAPI app title, and `README.md`).
+- **Package manager locked to Bun (`bun` 1.3.x):**
+  - Migrate `chess-vision-fast/frontend` from `npm` to **`bun`** (`bun.lock` instead of `package-lock.json`).
+  - Enforce exclusive Bun usage for future clones/installs via:
+    - `"packageManager": "bun@1.3.5"` in `package.json`.
+    - `preinstall` script checking `npm_execpath` and aborting with a clear error if `npm`, `yarn`, or `pnpm` is used.
+    - Updating `Dockerfile`, `run_frontend.py`, GitHub Actions (`oven-sh/setup-bun`), and `README.md` to use `bun install --frozen-lockfile` and `bun run ...`.
+- **Clean light palette:** Primary background `#F8FAFC`, secondary surfaces `#EDF2F7`, cards `#FFFFFF` with `#E2E8F0` borders, primary text `#0F172A`, secondary text `#475569`, primary indigo/emerald accents (`#2563EB` / `#059669` with WCAG AA contrast).
+- **Primary hierarchy:**
+  1. **Interactive board + EvalBar** (central focus, no badges overlapping squares, `EvalBar` matched to board height).
+  2. **FEN bar + Import FEN/PGN button + Upload OCR** (clean and accessible, without taking half the screen).
+  3. **Prominent mode selector:** `Stockfish` | `AI` | `Hybrid`.
+  4. **Analysis panel (Multi-PV + clickable move history)** and **Contextual chat** with streaming and move-validation badges.
+- **Advanced Settings Drawer:** Provider, API Key (BYOK + consent), Base URL, Model Discovery + manual input, Stockfish Depth (`8..22`), AI Temperature (`0.0..1.0`).

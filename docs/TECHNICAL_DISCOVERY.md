@@ -1,32 +1,34 @@
 # Technical Discovery — chessAI (`chess-vision-fast`)
 
-> **Fecha:** 2026-12-30  
-> **Rama de trabajo:** `feat/sdd-modernization-qa` (creada desde `master` en commit `fa37581`)  
-> **Alcance:** Inspección integral del repositorio real sin modificar código fuente de la aplicación.
+> 🌐 **English** | [Leer en Español](es/TECHNICAL_DISCOVERY.md)
+
+> **Date:** 2026-12-30  
+> **Working branch:** `feat/sdd-modernization-qa` (branched from `master` at commit `fa37581`)  
+> **Scope:** Comprehensive inspection of the actual repository without modifying application source code.
 
 ---
 
-## 1. Stack Tecnológico
+## 1. Tech Stack
 
 ### Backend (`chess-vision-fast/backend`)
-- **Runtime:** Python 3.13.14 en el entorno local (`Dockerfile` declara `python:3.12-slim`).
-- **Framework web:** `fastapi[all]`, `uvicorn[standard]`, `python-multipart`.
-- **Motor y lógica de ajedrez:** `python-chess`, binario local de Stockfish (`app/bin/stockfish.exe`, ~103 MB).
-- **Visión por computador:** `opencv-python`, `numpy`, `Pillow` + 12 plantillas PNG del set *neo* de chess.com (`app/assets/pieces/*.png`).
-- **Configuración:** `pydantic`, `pydantic-settings`.
-- **Pruebas:** `pytest` (v9.1.1 local), `httpx` (via `fastapi.testclient`).
-- **Nota:** Todas las dependencias en `requirements.txt` y `requirements-dev.txt` están **sin fijar versiones (unpinned)**.
+- **Runtime:** Python 3.13.14 in the local environment (`Dockerfile` declares `python:3.12-slim`).
+- **Web framework:** `fastapi[all]`, `uvicorn[standard]`, `python-multipart`.
+- **Chess engine & logic:** `python-chess`, local Stockfish binary (`app/bin/stockfish.exe`, ~103 MB).
+- **Computer vision:** `opencv-python`, `numpy`, `Pillow` + 12 PNG templates from the chess.com *neo* piece set (`app/assets/pieces/*.png`).
+- **Configuration:** `pydantic`, `pydantic-settings`.
+- **Testing:** `pytest` (v9.1.1 local), `httpx` (via `fastapi.testclient`).
+- **Note:** All dependencies in `requirements.txt` and `requirements-dev.txt` are **unpinned**.
 
 ### Frontend (`chess-vision-fast/frontend`)
-- **Runtime / Bundler:** Node.js v22.19.0, Vite `^5.0.0`, ESM (`"type": "module"`). JavaScript/JSX puro (**sin TypeScript**).
+- **Runtime / Bundler:** Node.js v22.19.0, Vite `^5.0.0`, ESM (`"type": "module"`). Plain JavaScript/JSX (**no TypeScript**).
 - **UI:** React `^18.3.0`, ReactDOM `^18.3.0`, Tailwind CSS `^3.4.5`, PostCSS `^8.4.28`, Autoprefixer `^10.4.15`.
-- **Lógica de ajedrez en cliente:** `chess.js` `^1.4.0`.
-- **Pruebas:** Vitest `^2.1.9`, `jsdom` `^25.0.1`, `@testing-library/react` `^16.3.3`, `@testing-library/jest-dom` `^6.9.1`, `@testing-library/user-event` `^14.6.7`.
-- **Herramientas faltantes:** Sin linter (ESLint/Biome), sin formateador (Prettier), sin typecheck (TypeScript/JSDoc), sin Playwright E2E configurado en el repositorio.
+- **Client-side chess logic:** `chess.js` `^1.4.0`.
+- **Testing:** Vitest `^2.1.9`, `jsdom` `^25.0.1`, `@testing-library/react` `^16.3.3`, `@testing-library/jest-dom` `^6.9.1`, `@testing-library/user-event` `^14.6.7`.
+- **Missing tooling:** No linter (ESLint/Biome), no formatter (Prettier), no typechecker (TypeScript/JSDoc), no Playwright E2E configured in the repository.
 
 ---
 
-## 2. Arquitectura Actual
+## 2. Current Architecture
 
 ```mermaid
 flowchart LR
@@ -71,92 +73,92 @@ flowchart LR
 
 ---
 
-## 3. Flujo de Inicialización
+## 3. Initialization Flow
 
 1. **Backend (`app/main.py:1-25`):**
-   - Instancia `settings = get_settings()` al importar (variable no utilizada).
-   - Crea `FastAPI(title='Chess Vision Fast', version='0.1.0')` **sin `lifespan`** ni hooks de startup/shutdown.
-   - Registra `CORSMiddleware` con `allow_origins=["*"]` y `allow_credentials=True` (ignorando `settings.allowed_origins`).
-   - Monta `routes.router` y define `GET /health`.
-   - `StockfishService` se crea perezosamente como singleton global (`_chess_service`) en la primera petición a `/api/*`.
+   - Instantiates `settings = get_settings()` on import (unused variable).
+   - Creates `FastAPI(title='Chess Vision Fast', version='0.1.0')` **without `lifespan`** or startup/shutdown hooks.
+   - Registers `CORSMiddleware` with `allow_origins=["*"]` and `allow_credentials=True` (ignoring `settings.allowed_origins`).
+   - Mounts `routes.router` and defines `GET /health`.
+   - `StockfishService` is lazily instantiated as a global singleton (`_chess_service`) on the first request to `/api/*`.
 2. **Frontend (`src/index.jsx`, `src/App.jsx`):**
-   - Monta `<App />` dentro de `React.StrictMode`.
-   - Inicializa `chessGame` con `START_FEN` mediante `useState(() => new Chess(START_FEN))`.
-   - En el único `useEffect` de arranque (`App.jsx:56-60`), llama `GET /api/engine` para poblar `engineName` (ignorando silenciosamente cualquier error).
-   - No lanza análisis automático de Stockfish al cargar; espera interacción del usuario.
+   - Mounts `<App />` inside `React.StrictMode`.
+   - Initializes `chessGame` with `START_FEN` via `useState(() => new Chess(START_FEN))`.
+   - In the single startup `useEffect` (`App.jsx:56-60`), calls `GET /api/engine` to populate `engineName` (silently ignoring any errors).
+   - Does not trigger an automatic Stockfish analysis on load; waits for user interaction.
 
 ---
 
-## 4. Gestión de Estado
+## 4. State Management
 
-- **Frontend:** Todo el estado reside en `src/App.jsx` (`useState`/`useRef`/`useMemo`) y se pasa por props. Mantiene una instancia mutable de `Chess` (`chessGame`) que se muta in-place, lo que ya produce desincronización al cambiar el turno (`setFenTurn` actualiza `fen` y `turn` sin ejecutar `chessGame.load(newFen)`).
-- **Backend:** Singleton global `_chess_service` en memoria (`app/api/routes.py:22-34`) sin locks, sin aislamiento por sesión/usuario y no persistente. Además, `StockfishService.analyze_position` guarda las **jugadas recomendadas** por Stockfish en `move_history_uci` como si hubieran sido jugadas reales.
-
----
-
-## 5. Componentes Principales y Navegación
-
-- `src/App.jsx` (~785 líneas): Header, barra de configuración rápida, pestañas `Board` / `OCR`, layout de tablero + evaluación + panel de líneas/movimientos, barra inferior de estado, modal de información.
-- `src/components/ChessBoard.jsx` + `ChessPiece.jsx`: Tablero 8x8 con click-to-move (sin drag-and-drop), piezas SVG estilo cburnett, flecha SVG de mejor jugada y badge flotante.
-- `src/components/EvalBar.jsx`: Barra vertical de ventaja en centipeones/mate.
-- `src/components/ImportModal.jsx`: Modal para importar FEN o PGN + 4 presets fijos.
-- `src/components/UploadImage.jsx`: Subida por selector, drag-and-drop y pegado global `Ctrl+V`.
-- **Navegación:** SPA sin router. Dos pestañas en header (`board` / `ocr`), pero `UploadImage` está fuera del condicional de `activeTab`, por lo que cambiar a `ocr` solo oculta el tablero.
+- **Frontend:** All state lives in `src/App.jsx` (`useState`/`useRef`/`useMemo`) and is passed down via props. It holds a mutable `Chess` instance (`chessGame`) that is mutated in place, which already causes desynchronization when toggling the side to move (`setFenTurn` updates `fen` and `turn` without calling `chessGame.load(newFen)`).
+- **Backend:** Global in-memory singleton `_chess_service` (`app/api/routes.py:22-34`) with no locks, no per-session/per-user isolation, and no persistence. Furthermore, `StockfishService.analyze_position` stores Stockfish's **recommended moves** in `move_history_uci` as if they had been played on the board.
 
 ---
 
-## 6. Integración con Stockfish
+## 5. Core Components & Navigation
 
-- **Descubrimiento (`app/stockfish_engine.py:26-49`):** Busca en `STOCKFISH_PATH`, `app/bin/stockfish.exe` (presente en disco), 4 rutas fijas de Windows y `~/Downloads`. Si no existe en Windows y `auto_download=True`, descarga el zip desde GitHub *latest* sin verificación de checksum. **No busca en `PATH` (`shutil.which`)**.
-- **Ejecución (`stockfish_engine.py:113-174`):** Lanza y cierra un **subproceso nuevo de Stockfish por cada petición** (`SimpleEngine.popen_uci`), con `multipv=3`, `Limit(depth=depth or 15)` y PV truncada a 8 plies.
-- **Limitaciones críticas:** Sin pool/proceso persistente, sin límite superior en `depth`, sin `time` limit, sin cancelación UCI (`stop`), sin configuración real de `Threads`/`Hash` (el frontend muestra `Threads: 4 / Hash: 256MB` hardcodeados y `1.2M nps` de fallback).
-
----
-
-## 7. Procesamiento de Imágenes y Conversión a FEN
-
-- `app/cv_detector.py` implementa detección clásica con OpenCV: 4 estrategias de localización de cuadrilátero -> warp `480x480` -> verificación de alternancia de luminancia -> k-means para colores de casillas vacías -> `cv2.matchTemplate` contra 12 plantillas PNG (`chess.com` tema *neo*).
-- **Limitaciones:** Acoplado al tema *neo* 2D; si una sola casilla ocupada no supera confianza `0.5`, falla toda la detección; la heurística de orientación automática falla en medio juego/final; siempre produce `active_color='w'` y `castling='KQkq'`.
-- **Bug en overlay (`app/overlay.py:20-25, 44-49`):** Solo indexa casillas ocupadas, por lo que en jugadas sin captura no dibuja flecha.
+- `src/App.jsx` (~785 lines): Header, quick configuration bar, `Board` / `OCR` tabs, board + evaluation + lines/moves panel layout, bottom status bar, info modal.
+- `src/components/ChessBoard.jsx` + `ChessPiece.jsx`: 8x8 board with click-to-move (no drag-and-drop), cburnett-style SVG pieces, SVG best-move arrow, and floating badge.
+- `src/components/EvalBar.jsx`: Vertical advantage bar in centipawns/mate.
+- `src/components/ImportModal.jsx`: Modal for importing FEN or PGN + 4 hardcoded presets.
+- `src/components/UploadImage.jsx`: File picker upload, drag-and-drop, and global `Ctrl+V` paste.
+- **Navigation:** SPA without a router. Two tabs in the header (`board` / `ocr`), but `UploadImage` is rendered outside the `activeTab` conditional, so switching to `ocr` only hides the board.
 
 ---
 
-## 8. Validación y Sanitización FEN
+## 6. Stockfish Integration
 
-- **Backend (`app/fen_sanitizer.py`):** Rellena campos faltantes (`w - - 0 1`), intenta reparar peones en filas 1/8 si existe déficit de piezas, poda derechos de enroque imposibles y valida contra `UNRECOVERABLE_MASK` de `python-chess`.
-  - **Brecha:** `chess.STATUS_OPPOSITE_CHECK` **no** está en `UNRECOVERABLE_MASK` (acepta posiciones ilegales donde el bando que no mueve está en jaque).
-  - **Brecha:** `StockfishService.analyze_position` sobreescribe enroque y en passant después de la sanitización.
-- **Frontend (`src/lib/chess.js`):** Usa `chess.js` (`new Chess(input)` y `loadPgn`), que rechaza FEN incompletos o inválidos en `ImportModal`, pero no usa el sanitizador ni expone advertencias de sanitización al usuario.
-
----
-
-## 9. Integración con Proveedores de IA, API Keys y APIs Externas
-
-- **Proveedores de IA:** **No implementados.** No hay SDKs ni clientes HTTP para OpenAI, Anthropic, Google Gemini, Groq, OpenRouter u Ollama.
-- **Restos legacy:** `app/utils.py` conserva `gemini_api_key` y `gemini_model` sin uso; `app/detector.py` conserva una clase muerta `GeminiVisionDetector` que importa un módulo inexistente (`app/gemini_detector.py`).
-- **Gestión de API keys (BYOK):** **No implementada.**
-- **Streaming / Chat contextual / Modo Híbrido:** **No implementados.**
-- **Comunicación externa actual:** Solo descarga automática opcional de Stockfish desde GitHub en Windows (`urllib.request.urlretrieve`).
+- **Discovery (`app/stockfish_engine.py:26-49`):** Searches `STOCKFISH_PATH`, `app/bin/stockfish.exe` (present on disk), 4 hardcoded Windows paths, and `~/Downloads`. If not found on Windows and `auto_download=True`, downloads the zip from GitHub *latest* without checksum verification. **Does not search `PATH` (`shutil.which`)**.
+- **Execution (`stockfish_engine.py:113-174`):** Spawns and terminates a **new Stockfish subprocess on every request** (`SimpleEngine.popen_uci`), with `multipv=3`, `Limit(depth=depth or 15)`, and PV truncated to 8 plies.
+- **Critical limitations:** No pool/persistent process, no upper bound on `depth`, no `time` limit, no UCI cancellation (`stop`), no real `Threads`/`Hash` configuration (the frontend displays hardcoded `Threads: 4 / Hash: 256MB` and a `1.2M nps` fallback).
 
 ---
 
-## 10. Sistema de Pruebas y CI/CD
+## 7. Image Processing & FEN Conversion
 
-### Estado inicial ejecutado (evidencia real)
-- **Backend (`python -m pytest tests/ -v`):** **60 passed, 0 failed**, 4 warnings (deprecation de `datetime.utcnow()` en `routes.py:213` y deprecation de `starlette.testclient`).
-- **Frontend (`npm run test` con Vitest):** **5 archivos, 31 passed, 0 failed**.
-- **Frontend build (`npm run build`):** **Exitoso** (`dist/assets/index-*.js` 220.99 kB, built in 4.97s).
-- **Cobertura faltante:** Cero pruebas unitarias/componente para `ChessBoard.jsx`, `ChessPiece.jsx`, `UploadImage.jsx` y la mayoría de interacciones de `App.jsx`; cero pruebas E2E con Playwright; sin Golden Dataset dedicado.
-- **GitHub Actions (CI/CD):** **No existe** directorio `.github/workflows/`.
+- `app/cv_detector.py` implements classical OpenCV detection: 4 quadrilateral localization strategies -> `480x480` warp -> luminance alternation check -> k-means for empty square colors -> `cv2.matchTemplate` against 12 PNG templates (`chess.com` *neo* theme).
+- **Limitations:** Coupled to the 2D *neo* theme; if a single occupied square falls below `0.5` confidence, the entire detection fails; the auto-orientation heuristic fails in middlegames/endgames; always produces `active_color='w'` and `castling='KQkq'`.
+- **Overlay bug (`app/overlay.py:20-25, 44-49`):** Only indexes occupied squares, so non-capture moves fail to draw an arrow.
 
 ---
 
-## 11. Inventario de Estado Funcional
+## 8. FEN Validation & Sanitization
 
-| Categoría | Elementos identificados |
+- **Backend (`app/fen_sanitizer.py`):** Fills missing fields (`w - - 0 1`), attempts to repair pawns on ranks 1/8 when a piece deficit exists, prunes impossible castling rights, and validates against `python-chess`'s `UNRECOVERABLE_MASK`.
+  - **Gap:** `chess.STATUS_OPPOSITE_CHECK` is **not** in `UNRECOVERABLE_MASK` (accepts illegal positions where the non-moving side is in check).
+  - **Gap:** `StockfishService.analyze_position` overwrites castling and en passant after sanitization.
+- **Frontend (`src/lib/chess.js`):** Uses `chess.js` (`new Chess(input)` and `loadPgn`), which rejects incomplete or invalid FENs in `ImportModal`, but does not use the sanitizer or surface sanitization warnings to the user.
+
+---
+
+## 9. AI Providers, API Keys & External APIs
+
+- **AI providers:** **Not implemented.** No SDKs or HTTP clients for OpenAI, Anthropic, Google Gemini, Groq, OpenRouter, or Ollama.
+- **Legacy remnants:** `app/utils.py` keeps unused `gemini_api_key` and `gemini_model`; `app/detector.py` keeps a dead `GeminiVisionDetector` class that imports a non-existent module (`app/gemini_detector.py`).
+- **API key management (BYOK):** **Not implemented.**
+- **Streaming / Contextual Chat / Hybrid Mode:** **Not implemented.**
+- **Current external communication:** Only optional automatic Stockfish download from GitHub on Windows (`urllib.request.urlretrieve`).
+
+---
+
+## 10. Testing & CI/CD
+
+### Baseline Execution (Real Evidence)
+- **Backend (`python -m pytest tests/ -v`):** **60 passed, 0 failed**, 4 warnings (`datetime.utcnow()` deprecation in `routes.py:213` and `starlette.testclient` deprecation).
+- **Frontend (`npm run test` with Vitest):** **5 files, 31 passed, 0 failed**.
+- **Frontend build (`npm run build`):** **Succeeded** (`dist/assets/index-*.js` 220.99 kB, built in 4.97s).
+- **Coverage gaps:** Zero unit/component tests for `ChessBoard.jsx`, `ChessPiece.jsx`, `UploadImage.jsx`, and most `App.jsx` interactions; zero Playwright E2E tests; no dedicated Golden Dataset.
+- **GitHub Actions (CI/CD):** `.github/workflows/` directory **does not exist**.
+
+---
+
+## 11. Functional Status Inventory
+
+| Category | Identified Items |
 |---|---|
-| **Funciona realmente** | Servidor FastAPI + endpoints `/health`, `/api/engine`, `/api/best_move`, `/api/detect`, `/api/detect_and_move`, `/api/context`, `/api/clear_context`; análisis multi-PV con Stockfish local; detección CV en tableros sintéticos/tema *neo*; tablero React click-to-move; importación FEN/PGN válida en `ImportModal`; navegación básica de historial (`|<`, `<`, `>`, `>|`); suites existentes (60 pytest + 31 vitest). |
-| **Implementación parcial** | Sanitización FEN (omite `STATUS_OPPOSITE_CHECK` y es sobreescrita por `StockfishService`); cancelación de peticiones con `AbortController` (tiene condición de carrera en `finally`/`catch`); responsividad y accesibilidad (faltan roles ARIA, teclado, foco en modales, `select-none` global); historial de movimientos (no clickable, asume blancas primero). |
-| **Mocks / Placeholders / Hardcoded** | `Threads: 4` y `Hash: 256MB` mostrados en UI sin configurar Stockfish; fallback `1.2M nps`; clase muerta `GeminiVisionDetector`. |
-| **Con errores confirmados** | 1) Selector `OCR Dir` (`boardOrientation`) ignorado al llamar `UploadImage`. 2) Cambio de turno no recarga `chessGame`, rompiendo movimientos posteriores. 3) Race condition en `AbortController` borra `isLoading` y estado de peticiones nuevas. 4) `handleOcrResult` no actualiza `evalScore` (`EvalBar` queda obsoleto). 5) Etiqueta de mate negativo muestra `White`. 6) Flechas diagonales curvadas como caballo. 7) `StockfishService` corrompe `move_history_uci` con jugadas recomendadas e inyecta en passant falso. 8) `overlay.py` no dibuja flecha en jugadas sin captura. 9) `Dockerfile` (backend y frontend) con sintaxis `CMD` inválida y ruta de Stockfish errónea en `docker-compose.yml`. 10) `CORS allow_origins=["*"]` con `allow_credentials=True`. |
-| **Requiere implementación nueva** | Modos de análisis (`Stockfish` / `IA` / `Híbrido`); arquitectura desacoplada de adaptadores IA (OpenAI, OpenAI-compatible, Groq, OpenRouter, Ollama, Anthropic, Gemini, Custom Base URL); descubrimiento dinámico de modelos; streaming SSE/ReadableStream con cancelación; chat contextualizado con validación de jugadas legales; seguridad BYOK (memoria por defecto + consentimiento explícito); concurrencia determinista con `requestId`; rediseño UI/UX moderno con drawer de configuración avanzada; Golden Dataset; Playwright E2E + auditoría QA; CI/CD con GitHub Actions. |
+| **Actually works** | FastAPI server + endpoints `/health`, `/api/engine`, `/api/best_move`, `/api/detect`, `/api/detect_and_move`, `/api/context`, `/api/clear_context`; multi-PV analysis with local Stockfish; CV detection on synthetic/*neo*-theme boards; click-to-move React board; valid FEN/PGN import in `ImportModal`; basic move history navigation (`|<`, `<`, `>`, `>|`); existing test suites (60 pytest + 31 vitest). |
+| **Partially implemented** | FEN sanitization (omits `STATUS_OPPOSITE_CHECK` and is overwritten by `StockfishService`); request cancellation with `AbortController` (race condition in `finally`/`catch`); responsiveness and accessibility (missing ARIA roles, keyboard navigation, modal focus management, global `select-none`); move history (not clickable, assumes White moves first). |
+| **Mocks / Placeholders / Hardcoded** | `Threads: 4` and `Hash: 256MB` displayed in UI without configuring Stockfish; `1.2M nps` fallback; dead `GeminiVisionDetector` class. |
+| **Confirmed bugs** | 1) `OCR Dir` selector (`boardOrientation`) ignored when calling `UploadImage`. 2) Turn toggle does not reload `chessGame`, breaking subsequent moves. 3) `AbortController` race condition clears `isLoading` and state of newer requests. 4) `handleOcrResult` does not update `evalScore` (`EvalBar` stays stale). 5) Negative mate label shows `White`. 6) Diagonal arrows curved like knights. 7) `StockfishService` corrupts `move_history_uci` with recommended moves and injects fake en passant. 8) `overlay.py` fails to draw arrows on non-capture moves. 9) Backend and frontend `Dockerfile` have invalid `CMD` syntax and wrong Stockfish path in `docker-compose.yml`. 10) `CORS allow_origins=["*"]` with `allow_credentials=True`. |
+| **Requires new implementation** | Analysis modes (`Stockfish` / `AI` / `Hybrid`); decoupled AI adapter architecture (OpenAI, OpenAI-compatible, Groq, OpenRouter, Ollama, Anthropic, Gemini, Custom Base URL); dynamic model discovery; SSE/ReadableStream streaming with cancellation; contextual chat with legal move validation; BYOK security (in-memory by default + explicit consent); deterministic concurrency with `requestId`; modern UI/UX redesign with advanced settings drawer; Golden Dataset; Playwright E2E + QA audit; GitHub Actions CI/CD. |
