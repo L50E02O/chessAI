@@ -92,6 +92,32 @@ pub struct ChatMessage {
     pub content: String,
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct StockfishContext {
+    #[serde(default)]
+    pub fen: Option<String>,
+    #[serde(default)]
+    pub depth: Option<u8>,
+    #[serde(default)]
+    pub best_move: Option<String>,
+    #[serde(default)]
+    pub best_move_uci: Option<String>,
+    #[serde(default)]
+    pub san: Option<String>,
+    #[serde(default)]
+    pub uci: Option<String>,
+    #[serde(default)]
+    pub score: Option<Value>,
+    #[serde(default)]
+    pub score_text: Option<String>,
+    #[serde(default)]
+    pub evaluation_text: Option<String>,
+    #[serde(default)]
+    pub pv: Option<Vec<String>>,
+    #[serde(default)]
+    pub lines: Option<Vec<Value>>,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 pub struct ChatStreamRequest {
     pub provider: ProviderKind,
@@ -105,6 +131,18 @@ pub struct ChatStreamRequest {
     pub temperature: Option<f32>,
     #[serde(default)]
     pub max_tokens: Option<u32>,
+    #[serde(default)]
+    pub fen: Option<String>,
+    #[serde(default)]
+    pub mode: Option<String>,
+    #[serde(default)]
+    pub stockfish_context: Option<StockfishContext>,
+    #[serde(default)]
+    pub language: Option<String>,
+    #[serde(default)]
+    pub recent_moves: Option<Vec<String>>,
+    #[serde(default)]
+    pub game_status: Option<String>,
 }
 
 /// Validate that a base URL uses strictly `http://` or `https://` and has a non-empty host.
@@ -196,10 +234,10 @@ pub fn build_chat_url(
     }
 }
 
-/// Filter out non-chat models (embeddings, whisper, tts, dall-e, moderation, guard, etc.).
+/// Filter out non-chat models (embeddings, whisper, tts, dall-e, moderation, guard, tool-calling-only, etc.).
 pub fn is_chat_model(model_id: &str) -> bool {
     let lower = model_id.to_ascii_lowercase();
-    const EXCLUDED: [&str; 12] = [
+    const EXCLUDED: [&str; 15] = [
         "embed",
         "whisper",
         "tts",
@@ -212,8 +250,184 @@ pub fn is_chat_model(model_id: &str) -> bool {
         "aqa",
         "realtime",
         "audio",
+        "toolcall",
+        "tool-call",
+        "tool_call",
     ];
     !EXCLUDED.iter().any(|kw| lower.contains(kw))
+}
+
+/// Build a strict, concise chess coach system prompt with language & mode isolation.
+///
+/// - In `hybrid` mode, includes Stockfish evaluation, best move, and PV if provided.
+/// - In `ai` mode (or any non-hybrid mode), NEVER includes Stockfish data even if passed.
+/// - Honors `language` (`"es"` -> Spanish, `"en"` / default -> English).
+pub fn build_coach_system_prompt(req: &ChatStreamRequest) -> String {
+    let is_spanish = req
+        .language
+        .as_deref()
+        .map(|l| l.trim().to_ascii_lowercase().starts_with("es"))
+        .unwrap_or(false);
+
+    let is_hybrid = req
+        .mode
+        .as_deref()
+        .map(|m| m.trim().eq_ignore_ascii_case("hybrid"))
+        .unwrap_or(false);
+
+    let mut sections: Vec<String> = Vec::new();
+
+    if is_spanish {
+        sections.push(
+            "You are ChessAI, a concise, practical chess coach. Respond strictly in Spanish (Español)."
+                .to_string(),
+        );
+    } else {
+        sections.push(
+            "You are ChessAI, a concise, practical chess coach. Respond strictly in English."
+                .to_string(),
+        );
+    }
+
+    sections.push(
+        "Core coaching rules:\n\
+         - Always analyze the current board position provided in the FEN below; never ask what position the user is referring to.\n\
+         - Keep answers concise: maximum 3-5 short bullet points (~80-120 words total) unless the user explicitly asks for deep or detailed analysis.\n\
+         - Focus on concrete plans, tactical threats, piece activity, and 1-2 real legal candidate moves grounded in the exact FEN.\n\
+         - Only suggest legal moves for the side to move; never invent pieces or illegal moves.\n\
+         - For simple greetings (e.g., \"hi\", \"hello\", \"hola\"), reply in a single short sentence inviting a question about the current board position."
+            .to_string(),
+    );
+
+    // Position context
+    let mut ctx_lines: Vec<String> = Vec::new();
+    if let Some(fen) = req.fen.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        ctx_lines.push(format!("Current FEN: {fen}"));
+        if let Some(turn_token) = fen.split_whitespace().nth(1) {
+            let side = match turn_token {
+                "w" => "White",
+                "b" => "Black",
+                _ => turn_token,
+            };
+            ctx_lines.push(format!("Side to move: {side}"));
+        }
+    }
+    if let Some(status) = req
+        .game_status
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        ctx_lines.push(format!("Game status: {status}"));
+    }
+    if let Some(moves) = req.recent_moves.as_ref().filter(|m| !m.is_empty()) {
+        let start = moves.len().saturating_sub(10);
+        ctx_lines.push(format!("Recent moves: {}", moves[start..].join(" ")));
+    }
+
+    if !ctx_lines.is_empty() {
+        sections.push(format!("Position context:\n{}", ctx_lines.join("\n")));
+    }
+
+    // Mode isolation: only include Stockfish data in hybrid mode
+    if is_hybrid {
+        if let Some(sf) = &req.stockfish_context {
+            let mut sf_lines: Vec<String> = Vec::new();
+
+            if let Some(eval_text) = sf
+                .evaluation_text
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                sf_lines.push(format!("Evaluation: {eval_text}"));
+            } else if let Some(score_text) = sf
+                .score_text
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                sf_lines.push(format!("Evaluation: {score_text}"));
+            }
+
+            let best = sf
+                .best_move
+                .as_deref()
+                .or(sf.san.as_deref())
+                .or(sf.best_move_uci.as_deref())
+                .or(sf.uci.as_deref())
+                .map(str::trim)
+                .filter(|s| !s.is_empty());
+            if let Some(bm) = best {
+                sf_lines.push(format!("Best move: {bm}"));
+            }
+
+            if let Some(depth) = sf.depth {
+                sf_lines.push(format!("Depth: {depth}"));
+            }
+
+            // Collect PV from top-level `pv` or first entry in `lines`
+            let pv_moves: Vec<String> = if let Some(pv) = sf.pv.as_ref().filter(|v| !v.is_empty()) {
+                pv.iter().take(8).cloned().collect()
+            } else if let Some(lines) = sf.lines.as_ref() {
+                lines
+                    .first()
+                    .and_then(|line| line.get("pv"))
+                    .and_then(Value::as_array)
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(Value::as_str)
+                            .take(8)
+                            .map(ToString::to_string)
+                            .collect()
+                    })
+                    .unwrap_or_default()
+            } else {
+                Vec::new()
+            };
+
+            if !pv_moves.is_empty() {
+                sf_lines.push(format!("Principal variation (PV): {}", pv_moves.join(" ")));
+            }
+
+            if !sf_lines.is_empty() {
+                sections.push(format!(
+                    "Hybrid Mode — Stockfish Engine Analysis (ground your candidate moves and explanation in this line):\n{}",
+                    sf_lines.join("\n")
+                ));
+            }
+        }
+    } else {
+        sections.push(
+            "Mode: Pure AI Coach (no engine evaluation provided). Analyze the position independently from the FEN."
+                .to_string(),
+        );
+    }
+
+    sections.join("\n\n")
+}
+
+fn clean_upstream_error(body_text: &str, api_key: Option<&str>) -> String {
+    let extracted = serde_json::from_str::<Value>(body_text)
+        .ok()
+        .and_then(|v| {
+            v.get("error")
+                .and_then(|e| {
+                    e.get("message")
+                        .and_then(Value::as_str)
+                        .or_else(|| e.as_str())
+                })
+                .or_else(|| v.get("message").and_then(Value::as_str))
+                .map(ToString::to_string)
+        })
+        .unwrap_or_else(|| body_text.trim().to_string());
+
+    let fallback = if extracted.is_empty() {
+        "Upstream provider returned an error".to_string()
+    } else {
+        extracted
+    };
+    sanitize_error(&fallback, api_key)
 }
 
 /// Redact any API keys from error messages before returning or logging them.
@@ -299,7 +513,7 @@ pub async fn list_models(
     if !status.is_success() {
         return Err(AiError::Upstream {
             status: status.as_u16(),
-            message: sanitize_error(&body_text, api_key),
+            message: clean_upstream_error(&body_text, api_key),
         });
     }
 
@@ -460,7 +674,7 @@ pub async fn stream_chat(
             .unwrap_or_else(|e| format!("Failed reading error body: {e}"));
         return Err(AiError::Upstream {
             status: status.as_u16(),
-            message: sanitize_error(&body_text, api_key),
+            message: clean_upstream_error(&body_text, api_key),
         });
     }
 
@@ -531,6 +745,16 @@ pub async fn stream_chat(
 }
 
 fn build_chat_payload(req: &ChatStreamRequest) -> Value {
+    let coach_prompt = build_coach_system_prompt(req);
+    let mut effective_messages = Vec::with_capacity(req.messages.len() + 1);
+    effective_messages.push(ChatMessage {
+        role: "system".to_string(),
+        content: coach_prompt,
+    });
+    for m in &req.messages {
+        effective_messages.push(m.clone());
+    }
+
     match req.provider {
         ProviderKind::Openai
         | ProviderKind::OpenaiCompatible
@@ -538,7 +762,7 @@ fn build_chat_payload(req: &ChatStreamRequest) -> Value {
         | ProviderKind::Openrouter => {
             let mut obj = json!({
                 "model": req.model,
-                "messages": req.messages,
+                "messages": effective_messages,
                 "stream": true,
             });
             if let Some(t) = req.temperature {
@@ -552,7 +776,7 @@ fn build_chat_payload(req: &ChatStreamRequest) -> Value {
         ProviderKind::Ollama => {
             let mut obj = json!({
                 "model": req.model,
-                "messages": req.messages,
+                "messages": effective_messages,
                 "stream": true,
             });
             if let Some(t) = req.temperature {
@@ -563,7 +787,7 @@ fn build_chat_payload(req: &ChatStreamRequest) -> Value {
         ProviderKind::Anthropic => {
             let mut system_parts = Vec::new();
             let mut msgs = Vec::new();
-            for m in &req.messages {
+            for m in &effective_messages {
                 if m.role == "system" {
                     system_parts.push(m.content.as_str());
                 } else {
@@ -592,7 +816,7 @@ fn build_chat_payload(req: &ChatStreamRequest) -> Value {
         ProviderKind::Gemini => {
             let mut system_parts = Vec::new();
             let mut contents = Vec::new();
-            for m in &req.messages {
+            for m in &effective_messages {
                 if m.role == "system" {
                     system_parts.push(m.content.as_str());
                 } else {

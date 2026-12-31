@@ -10,9 +10,10 @@ use shakmaty::{Color, Position};
 use tower::ServiceExt;
 
 use chessai_backend::ai::providers::{
-    build_chat_url, build_models_url, is_chat_model, parse_anthropic_sse_line,
-    parse_gemini_sse_line, parse_models_response, parse_ollama_ndjson_line,
-    parse_openai_sse_line, resolve_base_url, sanitize_error, validate_base_url, ProviderKind,
+    build_chat_url, build_coach_system_prompt, build_models_url, is_chat_model,
+    parse_anthropic_sse_line, parse_gemini_sse_line, parse_models_response,
+    parse_ollama_ndjson_line, parse_openai_sse_line, resolve_base_url, sanitize_error,
+    validate_base_url, ChatMessage, ChatStreamRequest, ProviderKind, StockfishContext,
 };
 use chessai_backend::chess::fen_sanitizer::{parse_and_sanitize, sanitize_fen};
 use chessai_backend::chess::stockfish::{format_score_text, normalize_score_to_white, Score};
@@ -35,6 +36,8 @@ struct GoldenPosition {
     expected_legal_moves_count: Option<usize>,
     expected_in_check: Option<bool>,
     expected_status: Option<String>,
+    expected_is_draw: Option<bool>,
+    expected_draw_reason: Option<String>,
     expected_legal_uci_includes: Option<Vec<String>>,
     expected_sanitized_fen: Option<String>,
     expected_warnings_min: Option<usize>,
@@ -56,8 +59,9 @@ fn load_golden_dataset() -> GoldenDataset {
 fn golden_positions_fen_invariants() {
     let dataset = load_golden_dataset();
     assert!(
-        dataset.positions.len() >= 14,
-        "Expected at least 14 golden positions"
+        dataset.positions.len() >= 21,
+        "Expected at least 21 golden positions, found {}",
+        dataset.positions.len()
     );
 
     for pos_case in &dataset.positions {
@@ -150,6 +154,67 @@ fn golden_positions_fen_invariants() {
                 in_check,
                 "Position '{}' is_check mismatch",
                 pos_case.id
+            );
+        }
+
+        if let Some(expected_status) = &pos_case.expected_status {
+            match expected_status.as_str() {
+                "checkmate" => assert!(
+                    chess_pos.is_checkmate(),
+                    "Position '{}' expected shakmaty is_checkmate() == true",
+                    pos_case.id
+                ),
+                "stalemate" => assert!(
+                    chess_pos.is_stalemate(),
+                    "Position '{}' expected shakmaty is_stalemate() == true",
+                    pos_case.id
+                ),
+                _ => {
+                    assert!(
+                        !chess_pos.is_checkmate() && !chess_pos.is_stalemate(),
+                        "Position '{}' expected ongoing (neither checkmate nor stalemate)",
+                        pos_case.id
+                    );
+                }
+            }
+        }
+
+        if let Some(expected_draw_reason) = &pos_case.expected_draw_reason {
+            match expected_draw_reason.as_str() {
+                "insufficient_material" => assert!(
+                    chess_pos.is_insufficient_material(),
+                    "Position '{}' expected shakmaty is_insufficient_material() == true",
+                    pos_case.id
+                ),
+                "stalemate" => assert!(
+                    chess_pos.is_stalemate(),
+                    "Position '{}' expected shakmaty is_stalemate() == true",
+                    pos_case.id
+                ),
+                "fifty_move_rule" => assert!(
+                    chess_pos.halfmoves() >= 100,
+                    "Position '{}' expected halfmoves >= 100, got {}",
+                    pos_case.id,
+                    chess_pos.halfmoves()
+                ),
+                other => panic!(
+                    "Unhandled expected_draw_reason '{}' for position '{}'",
+                    other, pos_case.id
+                ),
+            }
+        }
+
+        if let Some(expected_is_draw) = pos_case.expected_is_draw {
+            let actual_is_draw = chess_pos.is_stalemate()
+                || chess_pos.is_insufficient_material()
+                || chess_pos.halfmoves() >= 100;
+            assert_eq!(
+                actual_is_draw, expected_is_draw,
+                "Position '{}' expected_is_draw mismatch (stalemate={}, insufficient={}, halfmoves={})",
+                pos_case.id,
+                chess_pos.is_stalemate(),
+                chess_pos.is_insufficient_material(),
+                chess_pos.halfmoves()
             );
         }
 
@@ -277,12 +342,15 @@ fn ai_providers_urls_filters_parsers_and_redaction() {
     assert!(is_chat_model("claude-3-7-sonnet-20250219"));
     assert!(is_chat_model("gemini-2.5-flash"));
     assert!(is_chat_model("llama-3.3-70b-versatile"));
+    assert!(is_chat_model("meta-llama/llama-3.3-70b-instruct:free"));
     assert!(!is_chat_model("text-embedding-3-large"));
     assert!(!is_chat_model("whisper-1"));
     assert!(!is_chat_model("tts-1-hd"));
     assert!(!is_chat_model("dall-e-3"));
     assert!(!is_chat_model("omni-moderation-latest"));
     assert!(!is_chat_model("llama-guard-3-8b"));
+    assert!(!is_chat_model("scaledown/toolcall:free"));
+    assert!(!is_chat_model("vendor/my-tool-call-model"));
 
     let parsed_openai = parse_models_response(
         ProviderKind::Openai,
@@ -290,7 +358,9 @@ fn ai_providers_urls_filters_parsers_and_redaction() {
             "data": [
                 { "id": "gpt-4o" },
                 { "id": "text-embedding-3-small" },
-                { "id": "whisper-1" }
+                { "id": "whisper-1" },
+                { "id": "scaledown/toolcall:free" },
+                { "id": "vendor/my-tool-call-model" }
             ]
         }),
     );
@@ -539,6 +609,83 @@ async fn router_health_validate_best_move_ai_and_cors() {
             .is_none(),
         "Disallowed origin must not receive Access-Control-Allow-Origin"
     );
+    // 9. POST /api/stop returns 200 OK with {"stopped": true}
+    let resp_stop = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/api/stop")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp_stop.status(), StatusCode::OK);
+    let stop_body = read_json(resp_stop).await;
+    assert_eq!(stop_body["stopped"], true);
+}
+
+#[test]
+fn coach_system_prompt_mode_isolation_and_language() {
+    let sf_ctx = StockfishContext {
+        fen: Some("rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2".to_string()),
+        depth: Some(15),
+        best_move: Some("Nc6".to_string()),
+        best_move_uci: Some("b8c6".to_string()),
+        san: Some("Nc6".to_string()),
+        uci: Some("b8c6".to_string()),
+        score: Some(json!({ "cp": 25, "mate": null })),
+        score_text: Some("+0.25".to_string()),
+        evaluation_text: Some("Equal position (+0.25)".to_string()),
+        pv: Some(vec!["Nc6".to_string(), "Bb5".to_string(), "a6".to_string()]),
+        lines: None,
+    };
+
+    // 1. Hybrid mode in English: MUST include Stockfish evaluation, best move, PV, and English instruction
+    let hybrid_en_req = ChatStreamRequest {
+        provider: ProviderKind::Openai,
+        api_key: Some("sk-test".to_string()),
+        base_url: None,
+        model: "gpt-4o".to_string(),
+        messages: vec![ChatMessage {
+            role: "user".to_string(),
+            content: "What should Black play?".to_string(),
+        }],
+        temperature: Some(0.3),
+        max_tokens: None,
+        fen: Some("rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2".to_string()),
+        mode: Some("hybrid".to_string()),
+        stockfish_context: Some(sf_ctx.clone()),
+        language: Some("en".to_string()),
+        recent_moves: Some(vec!["e4".to_string(), "e5".to_string(), "Nf3".to_string()]),
+        game_status: Some("ongoing".to_string()),
+    };
+
+    let hybrid_en = build_coach_system_prompt(&hybrid_en_req);
+    assert!(hybrid_en.contains("Respond strictly in English."));
+    assert!(hybrid_en.contains("rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2"));
+    assert!(hybrid_en.contains("Equal position (+0.25)"));
+    assert!(hybrid_en.contains("Best move: Nc6"));
+    assert!(hybrid_en.contains("Nc6 Bb5 a6"));
+    assert!(hybrid_en.contains("Recent moves: e4 e5 Nf3"));
+    assert!(hybrid_en.contains("Game status: ongoing"));
+
+    // 2. AI mode in Spanish (even when stockfish_context is passed!): MUST exclude Stockfish data and use Spanish
+    let ai_es_req = ChatStreamRequest {
+        mode: Some("ai".to_string()),
+        language: Some("es".to_string()),
+        ..hybrid_en_req
+    };
+
+    let ai_es = build_coach_system_prompt(&ai_es_req);
+    assert!(ai_es.contains("Respond strictly in Spanish"));
+    assert!(!ai_es.contains("Respond strictly in English"));
+    assert!(!ai_es.contains("Equal position (+0.25)"));
+    assert!(!ai_es.contains("Best move: Nc6"));
+    assert!(!ai_es.contains("Nc6 Bb5 a6"));
+    assert!(!ai_es.contains("Stockfish"));
+    assert!(ai_es.contains("Pure AI Coach"));
 }
 
 #[tokio::test]

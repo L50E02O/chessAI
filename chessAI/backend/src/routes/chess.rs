@@ -460,3 +460,8 @@ pub async fn clear_context(State(state): State<AppState>) -> impl IntoResponse {
         "message": "Game context cleared"
     }))
 }
+
+pub async fn stop_engine(State(state): State<AppState>) -> impl IntoResponse {
+    state.stockfish.stop().await;
+    (StatusCode::OK, Json(json!({ "stopped": true })))
+}

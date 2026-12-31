@@ -143,6 +143,21 @@ impl StockfishManager {
         self.binary_path.as_deref()
     }
 
+    /// Best-effort stop for any active or idle Stockfish UCI process.
+    /// Never blocks if the mutex is busy, and cleans up dead child handles.
+    pub async fn stop(&self) -> bool {
+        if let Ok(mut guard) = self.process.try_lock() {
+            if let Some(proc) = guard.as_mut() {
+                if proc.is_alive() {
+                    let _ = proc.send_line("stop").await;
+                } else {
+                    *guard = None;
+                }
+            }
+        }
+        true
+    }
+
     async fn spawn_process(&self) -> Result<UciProcess, StockfishError> {
         let path = self.binary_path.as_ref().ok_or(StockfishError::NotFound)?;
         let mut cmd = Command::new(path);

@@ -71,6 +71,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/engine", get(routes::chess::engine_info))
         .route("/api/validate_fen", post(routes::chess::validate_fen))
         .route("/api/best_move", post(routes::chess::best_move))
+        .route("/api/stop", post(routes::chess::stop_engine))
         .route("/api/detect", post(routes::chess::detect))
         .route("/api/detect_and_move", post(routes::chess::detect_and_move))
         .route("/api/context", get(routes::chess::get_context))

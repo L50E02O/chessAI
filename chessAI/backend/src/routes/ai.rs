@@ -52,8 +52,9 @@ fn ai_error_response(err: AiError) -> Response {
             (
                 http_status,
                 Json(json!({
+                    "error": message,
                     "error_code": "UPSTREAM_ERROR",
-                    "error": message
+                    "status": status
                 })),
             )
                 .into_response()
