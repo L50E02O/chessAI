@@ -22,7 +22,7 @@ pub enum StockfishError {
     #[error("Stockfish binary not found")]
     NotFound,
     #[error("Invalid FEN: {}", .0.error.as_deref().unwrap_or("unknown"))]
-    InvalidFen(SanitizeResult),
+    InvalidFen(Box<SanitizeResult>),
     #[error("Stockfish timed out after {0}s")]
     Timeout(u64),
     #[error("Stockfish process error: {0}")]

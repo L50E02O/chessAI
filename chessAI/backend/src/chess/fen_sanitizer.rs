@@ -13,15 +13,15 @@ pub struct SanitizeResult {
 }
 
 impl SanitizeResult {
-    fn err(code: &str, msg: impl Into<String>) -> Self {
-        Self {
+    fn err(code: &str, msg: impl Into<String>) -> Box<Self> {
+        Box::new(Self {
             ok: false,
             fen: None,
             warnings: Vec::new(),
             error_code: Some(code.to_string()),
             error: Some(msg.into()),
             status: None,
-        }
+        })
     }
 }
 
@@ -35,12 +35,12 @@ impl SanitizeResult {
 pub fn sanitize_fen(raw_fen: &str) -> SanitizeResult {
     match parse_and_sanitize(raw_fen) {
         Ok((_, res)) => res,
-        Err(res) => res,
+        Err(res) => *res,
     }
 }
 
 /// Sanitize and validate a FEN, returning both the parsed `Chess` position and the `SanitizeResult`.
-pub fn parse_and_sanitize(raw_fen: &str) -> Result<(Chess, SanitizeResult), SanitizeResult> {
+pub fn parse_and_sanitize(raw_fen: &str) -> Result<(Chess, SanitizeResult), Box<SanitizeResult>> {
     let trimmed = raw_fen.trim();
     if trimmed.is_empty() {
         return Err(SanitizeResult::err("INVALID_FEN", "FEN string is empty"));
@@ -179,7 +179,7 @@ pub fn parse_and_sanitize(raw_fen: &str) -> Result<(Chess, SanitizeResult), Sani
     Ok((pos, result))
 }
 
-fn parse_board_grid(board_str: &str) -> Result<[[Option<char>; 8]; 8], SanitizeResult> {
+fn parse_board_grid(board_str: &str) -> Result<[[Option<char>; 8]; 8], Box<SanitizeResult>> {
     let ranks: Vec<&str> = board_str.split('/').collect();
     if ranks.len() != 8 {
         return Err(SanitizeResult::err(
@@ -264,33 +264,31 @@ fn grid_to_fen_board(grid: &[[Option<char>; 8]; 8]) -> String {
 fn repair_backrank_pawns(
     grid: &mut [[Option<char>; 8]; 8],
     warnings: &mut Vec<String>,
-) -> Result<(), SanitizeResult> {
+) -> Result<(), Box<SanitizeResult>> {
     let mut white_total = 0usize;
     let mut black_total = 0usize;
     let mut white_queens = 0usize;
     let mut black_queens = 0usize;
 
     for row in grid.iter() {
-        for cell in row {
-            if let Some(ch) = cell {
-                if ch.is_ascii_uppercase() {
-                    white_total += 1;
-                    if *ch == 'Q' {
-                        white_queens += 1;
-                    }
-                } else {
-                    black_total += 1;
-                    if *ch == 'q' {
-                        black_queens += 1;
-                    }
+        for ch in row.iter().flatten() {
+            if ch.is_ascii_uppercase() {
+                white_total += 1;
+                if *ch == 'Q' {
+                    white_queens += 1;
+                }
+            } else {
+                black_total += 1;
+                if *ch == 'q' {
+                    black_queens += 1;
                 }
             }
         }
     }
 
     for &r in &[0usize, 7usize] {
-        for c in 0..8 {
-            match grid[r][c] {
+        for (c, cell) in grid[r].iter_mut().enumerate() {
+            match *cell {
                 Some('P') => {
                     // Attempt repair only if there is a piece deficit (< 16 white pieces)
                     if white_total <= 16 {
@@ -300,7 +298,7 @@ fn repair_backrank_pawns(
                         } else {
                             'N'
                         };
-                        grid[r][c] = Some(replacement);
+                        *cell = Some(replacement);
                         warnings.push(format!(
                             "Repaired illegal white pawn on backrank ({}{}) to '{}'",
                             char::from(b'a' + c as u8),
@@ -322,7 +320,7 @@ fn repair_backrank_pawns(
                         } else {
                             'n'
                         };
-                        grid[r][c] = Some(replacement);
+                        *cell = Some(replacement);
                         warnings.push(format!(
                             "Repaired illegal black pawn on backrank ({}{}) to '{}'",
                             char::from(b'a' + c as u8),
@@ -348,7 +346,7 @@ fn prune_castling(
     grid: &[[Option<char>; 8]; 8],
     castling: &str,
     warnings: &mut Vec<String>,
-) -> Result<String, SanitizeResult> {
+) -> Result<String, Box<SanitizeResult>> {
     if castling == "-" {
         return Ok("-".to_string());
     }

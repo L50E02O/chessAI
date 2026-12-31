@@ -120,8 +120,8 @@ impl BoardDetector {
         let mut total_conf = 0.0f32;
         let mut occupied_count = 0usize;
 
-        for r in 0..8usize {
-            for c in 0..8usize {
+        for (r, row) in raw_grid.iter_mut().enumerate() {
+            for (c, cell) in row.iter_mut().enumerate() {
                 let is_light = (r + c) % 2 == 0;
                 let bg = if is_light { light_bg } else { dark_bg };
                 let (occupied, fg_ratio, fg_mean_luma) =
@@ -131,7 +131,7 @@ impl BoardDetector {
                     if let Some((piece_ch, score)) =
                         self.classify_patch(&board_rgb, r, c, fg_mean_luma)
                     {
-                        raw_grid[r][c] = Some((piece_ch, score));
+                        *cell = Some((piece_ch, score));
                         total_conf += score;
                         occupied_count += 1;
                     }
@@ -162,11 +162,11 @@ impl BoardDetector {
         let mut chess_grid: [[Option<char>; 8]; 8] = [[None; 8]; 8];
         let mut squares = Vec::with_capacity(64);
 
-        for r in 0..8usize {
-            for c in 0..8usize {
+        for (r, row) in chess_grid.iter_mut().enumerate() {
+            for (c, cell) in row.iter_mut().enumerate() {
                 let (src_r, src_c) = if flip { (7 - r, 7 - c) } else { (r, c) };
                 let piece_entry = raw_grid[src_r][src_c];
-                chess_grid[r][c] = piece_entry.map(|(ch, _)| ch);
+                *cell = piece_entry.map(|(ch, _)| ch);
 
                 let file_ch = char::from(b'a' + c as u8);
                 let rank_num = 8 - r;
@@ -418,14 +418,12 @@ fn should_flip_auto(raw_grid: &[[Option<(char, f32)>; 8]; 8]) -> bool {
     let mut white_top = 0i32;
     let mut white_bottom = 0i32;
     for (r, row) in raw_grid.iter().enumerate() {
-        for cell in row {
-            if let Some((ch, _)) = cell {
-                if ch.is_ascii_uppercase() {
-                    if r < 4 {
-                        white_top += 1;
-                    } else {
-                        white_bottom += 1;
-                    }
+        for (ch, _) in row.iter().flatten() {
+            if ch.is_ascii_uppercase() {
+                if r < 4 {
+                    white_top += 1;
+                } else {
+                    white_bottom += 1;
                 }
             }
         }

@@ -2,7 +2,7 @@
 
 > 🌐 [Read in English](README.md) | **Español**
 
-[![ChessAI CI](https://github.com/LeoHolguin/chessAI/actions/workflows/ci.yml/badge.svg)](.github/workflows/ci.yml)
+[![ChessAI CI](https://github.com/L50E02O/chessAI/actions/workflows/ci.yml/badge.svg)](https://github.com/L50E02O/chessAI/actions/workflows/ci.yml)
 
 **ChessAI** es una aplicación full-stack de análisis y entrenamiento de ajedrez construida con un **backend en Rust puro (Axum + Tokio + shakmaty + Stockfish UCI)** y un **frontend en React 18 + Vite + Tailwind CSS** gestionado exclusivamente con **Bun**. Combina evaluación local determinista Multi-PV con Stockfish, temas Claro/Oscuro, internacionalización Inglés/Español, reglas estrictas de fin de partida/tablas y coaching con IA desacoplado bajo el modelo Bring-Your-Own-Key (BYOK), descubrimiento dinámico de modelos, streaming SSE y validación de jugadas legales.
 
