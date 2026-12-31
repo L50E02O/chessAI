@@ -380,9 +380,7 @@ fn prune_castling(
     }
 
     if !pruned.is_empty() {
-        warnings.push(format!(
-            "Pruned impossible castling right(s): {pruned}"
-        ));
+        warnings.push(format!("Pruned impossible castling right(s): {pruned}"));
     }
 
     if kept.is_empty() {

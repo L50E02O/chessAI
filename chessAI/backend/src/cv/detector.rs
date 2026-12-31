@@ -150,10 +150,7 @@ impl BoardDetector {
         };
 
         // Determine orientation ("front" = w-bottom, "back" = w-top, "auto")
-        let orient_req = orientation
-            .unwrap_or("auto")
-            .trim()
-            .to_ascii_lowercase();
+        let orient_req = orientation.unwrap_or("auto").trim().to_ascii_lowercase();
         let flip = match orient_req.as_str() {
             "back" | "w-top" | "black" => true,
             "front" | "w-bottom" | "white" => false,
@@ -340,7 +337,12 @@ fn estimate_square_colors(board: &RgbImage) -> ([f32; 3], [f32; 3]) {
     let mut dark_cnt = 0.0f64;
 
     // Sample 4 corner border pixels of each square (typically unobstructed background)
-    let offsets = [(2, 2), (CELL_SIZE - 3, 2), (2, CELL_SIZE - 3), (CELL_SIZE - 3, CELL_SIZE - 3)];
+    let offsets = [
+        (2, 2),
+        (CELL_SIZE - 3, 2),
+        (2, CELL_SIZE - 3),
+        (CELL_SIZE - 3, CELL_SIZE - 3),
+    ];
     for r in 0..8u32 {
         for c in 0..8u32 {
             let is_light = (r + c) % 2 == 0;

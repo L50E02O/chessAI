@@ -207,10 +207,9 @@ pub async fn detect(
 
     let detector = state.detector.clone();
     let orientation = query.orientation.clone();
-    let detect_res = tokio::task::spawn_blocking(move || {
-        detector.detect_bytes(&bytes, orientation.as_deref())
-    })
-    .await;
+    let detect_res =
+        tokio::task::spawn_blocking(move || detector.detect_bytes(&bytes, orientation.as_deref()))
+            .await;
 
     let output = match detect_res {
         Ok(Ok(out)) => out,
@@ -300,10 +299,9 @@ pub async fn detect_and_move(
 
     let detector = state.detector.clone();
     let orientation = query.orientation.clone();
-    let detect_res = tokio::task::spawn_blocking(move || {
-        detector.detect_bytes(&bytes, orientation.as_deref())
-    })
-    .await;
+    let detect_res =
+        tokio::task::spawn_blocking(move || detector.detect_bytes(&bytes, orientation.as_deref()))
+            .await;
 
     let output = match detect_res {
         Ok(Ok(out)) => out,
@@ -387,8 +385,11 @@ pub async fn detect_and_move(
         .await
     {
         Ok(analysis) => {
-            let (overlay_b64, overlay_coords) =
-                draw_move_overlay(&output.board_image, analysis.uci.as_deref(), &output.orientation);
+            let (overlay_b64, overlay_coords) = draw_move_overlay(
+                &output.board_image,
+                analysis.uci.as_deref(),
+                &output.orientation,
+            );
 
             if let Ok(mut ctx) = state.context.write() {
                 ctx.last_fen = Some(analysis.fen.clone());
@@ -438,11 +439,7 @@ pub async fn detect_and_move(
 }
 
 pub async fn get_context(State(state): State<AppState>) -> impl IntoResponse {
-    let ctx = state
-        .context
-        .read()
-        .map(|g| g.clone())
-        .unwrap_or_default();
+    let ctx = state.context.read().map(|g| g.clone()).unwrap_or_default();
     Json(json!({
         "moves": ctx.moves,
         "last_fen": ctx.last_fen,

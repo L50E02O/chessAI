@@ -292,7 +292,9 @@ impl StockfishManager {
         }
 
         let turn_str = if pos.turn() == Color::White { "w" } else { "b" }.to_string();
-        let effective_depth = depth.unwrap_or(self.default_depth).clamp(MIN_DEPTH, MAX_DEPTH);
+        let effective_depth = depth
+            .unwrap_or(self.default_depth)
+            .clamp(MIN_DEPTH, MAX_DEPTH);
 
         // 3. Handle terminal positions gracefully without crashing Stockfish
         if pos.is_checkmate() {

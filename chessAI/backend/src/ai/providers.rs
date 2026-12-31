@@ -149,7 +149,9 @@ pub struct ChatStreamRequest {
 pub fn validate_base_url(raw: &str) -> Result<String, AiError> {
     let trimmed = raw.trim().trim_end_matches('/');
     if trimmed.is_empty() {
-        return Err(AiError::Validation("base_url must not be empty".to_string()));
+        return Err(AiError::Validation(
+            "base_url must not be empty".to_string(),
+        ));
     }
     let rest = trimmed
         .strip_prefix("https://")
@@ -187,11 +189,7 @@ pub fn resolve_base_url(
 }
 
 /// Build the models listing endpoint URL for a provider.
-pub fn build_models_url(
-    provider: ProviderKind,
-    base_url: &str,
-    api_key: Option<&str>,
-) -> String {
+pub fn build_models_url(provider: ProviderKind, base_url: &str, api_key: Option<&str>) -> String {
     let base = base_url.trim_end_matches('/');
     match provider {
         ProviderKind::Openai
@@ -459,10 +457,7 @@ pub fn sanitize_error(msg: &str, api_key: Option<&str>) -> String {
 }
 
 /// Query the upstream provider's models endpoint and return filtered chat models.
-pub async fn list_models(
-    client: &Client,
-    req: &ModelsRequest,
-) -> Result<ModelsResponse, AiError> {
+pub async fn list_models(client: &Client, req: &ModelsRequest) -> Result<ModelsResponse, AiError> {
     let api_key = req
         .api_key
         .as_deref()
@@ -611,10 +606,7 @@ pub type SseStream = Pin<Box<dyn Stream<Item = Result<String, std::io::Error>> +
 
 /// Stream chat completions from any of the 7 providers, normalized to SSE:
 /// `data: {"delta":"..."}\n\n` followed by `data: [DONE]\n\n`.
-pub async fn stream_chat(
-    client: &Client,
-    req: &ChatStreamRequest,
-) -> Result<SseStream, AiError> {
+pub async fn stream_chat(client: &Client, req: &ChatStreamRequest) -> Result<SseStream, AiError> {
     if req.model.trim().is_empty() {
         return Err(AiError::Validation("model must not be empty".to_string()));
     }
@@ -709,10 +701,8 @@ pub async fn stream_chat(
                     }
                     Some(Err(e)) => {
                         let safe_err = sanitize_error(&e.to_string(), owned_key.as_deref());
-                        let err_event = format!(
-                            "data: {}\n\ndata: [DONE]\n\n",
-                            json!({ "error": safe_err })
-                        );
+                        let err_event =
+                            format!("data: {}\n\ndata: [DONE]\n\n", json!({ "error": safe_err }));
                         return Some((
                             Ok(err_event),
                             (byte_stream, buffer, true, provider, owned_key),

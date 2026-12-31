@@ -112,15 +112,32 @@ fn golden_positions_fen_invariants() {
             );
         }
 
-        let (chess_pos, _) = parse_and_sanitize(&pos_case.fen)
-            .unwrap_or_else(|e| panic!("Position '{}' failed parse_and_sanitize: {:?}", pos_case.id, e));
+        let (chess_pos, _) = parse_and_sanitize(&pos_case.fen).unwrap_or_else(|e| {
+            panic!(
+                "Position '{}' failed parse_and_sanitize: {:?}",
+                pos_case.id, e
+            )
+        });
         let final_fen = res.fen.as_deref().unwrap();
         let fields: Vec<&str> = final_fen.split_whitespace().collect();
-        assert_eq!(fields.len(), 6, "Position '{}' must have 6 FEN fields", pos_case.id);
+        assert_eq!(
+            fields.len(),
+            6,
+            "Position '{}' must have 6 FEN fields",
+            pos_case.id
+        );
 
         if let Some(turn) = &pos_case.expected_turn {
-            let actual_turn = if chess_pos.turn() == Color::White { "w" } else { "b" };
-            assert_eq!(actual_turn, turn, "Position '{}' turn mismatch", pos_case.id);
+            let actual_turn = if chess_pos.turn() == Color::White {
+                "w"
+            } else {
+                "b"
+            };
+            assert_eq!(
+                actual_turn, turn,
+                "Position '{}' turn mismatch",
+                pos_case.id
+            );
         }
 
         if let Some(castling) = &pos_case.expected_castling {
@@ -250,7 +267,11 @@ fn fen_sanitizer_prunes_impossible_castling_and_repairs_backrank_pawn() {
 
     // White pawn on rank 8 with deficit (black king not on rank 8) -> repaired to Q with warning
     let repaired = sanitize_fen("4P3/6k1/8/8/8/8/8/4K3 w - - 0 1");
-    assert!(repaired.ok, "Expected repairable backrank pawn: {:?}", repaired);
+    assert!(
+        repaired.ok,
+        "Expected repairable backrank pawn: {:?}",
+        repaired
+    );
     assert!(repaired.fen.unwrap().starts_with("4Q3/"));
     assert!(!repaired.warnings.is_empty());
 }
@@ -277,7 +298,11 @@ fn ai_providers_urls_filters_parsers_and_redaction() {
     assert_eq!(
         build_chat_url(
             ProviderKind::OpenaiCompatible,
-            &resolve_base_url(ProviderKind::OpenaiCompatible, Some("http://localhost:8080/v1")).unwrap(),
+            &resolve_base_url(
+                ProviderKind::OpenaiCompatible,
+                Some("http://localhost:8080/v1")
+            )
+            .unwrap(),
             "local-model",
             None
         ),
@@ -416,7 +441,13 @@ fn score_normalization_and_formatting() {
     let (cp2, mate2) = normalize_score_to_white(None, Some(1), true);
     assert_eq!(cp2, None);
     assert_eq!(mate2, Some(-1));
-    assert_eq!(format_score_text(&Score { cp: cp2, mate: mate2 }), "-M1");
+    assert_eq!(
+        format_score_text(&Score {
+            cp: cp2,
+            mate: mate2
+        }),
+        "-M1"
+    );
 
     // White to move with mate in 1 -> M1
     assert_eq!(
