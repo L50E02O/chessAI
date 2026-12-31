@@ -1,6 +1,8 @@
 # ChessAI — Local Stockfish Analysis & Multi-Provider AI Coach
 
-**ChessAI** is a full-stack chess analysis and coaching application built with a **pure-Rust backend (Axum + Tokio + shakmaty + Stockfish UCI)** and a **React 18 + Vite + Tailwind CSS frontend** managed exclusively with **Bun**. It combines deterministic local Stockfish Multi-PV evaluation, board image OCR, and decoupled Bring-Your-Own-Key (BYOK) AI coaching with dynamic model discovery, SSE streaming, and legal move verification.
+[![ChessAI CI](https://github.com/LeoHolguin/chessAI/actions/workflows/ci.yml/badge.svg)](.github/workflows/ci.yml)
+
+**ChessAI** is a full-stack chess analysis and coaching application built with a **pure-Rust backend (Axum + Tokio + shakmaty + Stockfish UCI)** and a **React 18 + Vite + Tailwind CSS frontend** managed exclusively with **Bun**. It combines deterministic local Stockfish Multi-PV evaluation, full Light/Dark themes, English/Spanish i18n, strict game-over/draw rules, and decoupled Bring-Your-Own-Key (BYOK) AI coaching with dynamic model discovery, SSE streaming, and legal move verification.
 
 > **Fair Play Notice:** ChessAI is designed strictly as an analysis and study tool for offline positions, PGNs of finished games, and static captures. Automated live game reading on online chess platforms is out of scope and against fair play policies.
 
@@ -8,18 +10,18 @@
 
 ## Features
 
-- **Interactive Accessible Chessboard:** Click-to-move with legal move highlights, smooth piece re-selection, pawn promotion picker (Q/R/B/N), board flip, and full ARIA/keyboard support (`role="grid"`, 64 labeled square buttons).
-- **FEN & PGN Import with Strict Sanitization:** Normalizes incomplete FENs with warnings and strictly rejects corrupt or illegal positions (including `OPPOSITE_CHECK`, missing kings, and duplicate kings) before invoking Stockfish.
-- **Local Stockfish Analysis (Multi-PV):** Persistent UCI engine process managed safely in Rust with `tokio::sync::Mutex`, timeout protection, depth control (`8..22`), up to 3 Multi-PV lines, SAN conversion via `shakmaty`, and accurate White/Black mate labels (`-M1 Black`, `M1 White`).
+- **Interactive Accessible Chessboard:** Click-to-move with legal move highlights, smooth piece re-selection, pawn promotion picker (Q/R/B/N), independent orientation selector (`Auto` / `White bottom` / `Black bottom`), and full ARIA/keyboard support (`role="grid"`, 64 labeled square buttons).
+- **FEN & PGN Import with Strict Sanitization & Draw Rules:** Normalizes incomplete FENs with warnings, strictly rejects corrupt or illegal positions (`OPPOSITE_CHECK`, missing/duplicate kings), and enforces terminal game-over rules (**Checkmate**, **Stalemate / Rey ahogado**, **Insufficient material** including same-color bishops, **Threefold repetition**, and **50-move rule**) by locking board moves, stopping Stockfish, and rendering translated draw banners.
+- **Local Stockfish Analysis (Multi-PV) + Unified Controls:** Persistent UCI engine process managed safely in Rust with `tokio::sync::Mutex`, `POST /api/stop` cancellation, depth control (`8..22`), persisted `Auto-analyze` toggle, unified stateful `Analyze` / `Stop` button, and persisted **Best Move Guidance** (`Both sides`, `White only`, `Black only`, `Off`).
+- **Light & Dark Mode + i18n (`EN` / `ES`):** Persisted Light (`#F8FAFC` / `#EDF2F7`) and Dark (`#0F172A` / `#1E293B`) themes with `prefers-color-scheme` fallback, plus full English/Spanish UI and AI coach language switching.
 - **Three Analysis Modes:**
   - **Stockfish:** 100% offline/local analysis with no API keys required.
-  - **AI:** Contextual coaching chat grounded in the current FEN and move history.
-  - **Hybrid:** Combines Stockfish Multi-PV objective evaluation with LLM explanations.
-- **Decoupled Multi-Provider AI (7 Providers):** OpenAI, OpenAI-Compatible (Custom Base URL), Groq, OpenRouter, Ollama (Local), Anthropic (Claude), and Google Gemini — unified via a stateless Rust proxy (`/api/ai/models`, `/api/ai/chat/stream`) that resolves browser CORS restrictions without storing or logging API keys.
-- **Dynamic Model Discovery:** Queries each provider's live models endpoint, filters non-chat models (embeddings, audio, image, moderation), caches results per session, and provides a manual model ID fallback.
-- **Streaming & Concurrency Safety:** Incremental SSE streaming with Stop/Cancel support, monotonic `requestId` + `AbortController` guards preventing stale or out-of-order responses.
+  - **AI:** Contextual coaching chat grounded in the live FEN, turn, SAN history, and game status (strictly excluding Stockfish data and stopping/hiding engine overlays).
+  - **Hybrid:** Combines Stockfish Multi-PV objective evaluation with concise LLM explanations (3–5 bullets).
+- **Decoupled Multi-Provider AI (7 Providers) & Clean Error Hygiene:** OpenAI, OpenAI-Compatible (Custom Base URL), Groq, OpenRouter, Ollama (Local), Anthropic (Claude), and Google Gemini — unified via a stateless Rust proxy (`/api/ai/models`, `/api/ai/chat/stream`). Centralized `parseProviderError` maps `401`, `400` (`toolcall`), `402`, `429`, `404`, and `5xx` to short translated messages without leaking raw JSON, env vars, `user_id`, or empty assistant bubbles.
+- **Dynamic Model Discovery & Compatibility Filtering:** Queries each provider's live models endpoint, filters out non-chat and tool-calling-only models (such as `scaledown/toolcall:free`), caches results per session, and provides a manual model ID fallback.
+- **Streaming & Concurrency Safety:** Incremental SSE streaming with Stop/Cancel support, synchronous analysis invalidation on position change, and dual `requestId` + `FEN` guards preventing stale or out-of-order responses.
 - **Illegal Move Guard:** Deterministically validates SAN/UCI moves suggested by the AI against `chess.js` legal moves and alerts the user if an illegal move is proposed.
-- **Board Image OCR:** Drag-and-drop, file picker, or `Ctrl+V` paste with pure-Rust template matching (`image` crate) and configurable orientation (`Auto` / `Front` / `Back`).
 
 ---
 
@@ -160,10 +162,14 @@ GitHub Actions (`.github/workflows/ci.yml`) runs two jobs on push and pull reque
 
 ## Before & After Visual Comparison (Playwright MCP Audits)
 
-| Audit | Desktop | Mobile |
-|---|---|---|
-| **Before (Baseline)** | `docs/screenshots/before/01-desktop-initial.png` | `docs/screenshots/before/07-mobile-view.png` |
-| **After (ChessAI)** | `docs/screenshots/after/01-desktop-main.png` | `docs/screenshots/after/06-mobile-view-after.png` |
+| View | Screenshot |
+|---|---|
+| **Before (Baseline Desktop)** | `docs/screenshots/before/01-desktop-initial.png` |
+| **Before (Baseline Mobile)** | `docs/screenshots/before/07-mobile-view.png` |
+| **After — Light Mode (EN)** | `docs/screenshots/after/07-light-en.png` |
+| **After — Dark Mode (ES)** | `docs/screenshots/after/08-dark-es.png` |
+| **After — Stalemate Draw Banner (ES)** | `docs/screenshots/after/09-stalemate-es.png` |
+| **After — Mobile Dark Mode (ES)** | `docs/screenshots/after/10-mobile-dark-es.png` |
 
 Playwright MCP (`@playwright/mcp`) was used in both **Phase 1 (Baseline Audit)** and **Phase 6 (Post-Integration Verification)** against live running backend and frontend servers to inspect accessibility trees, browser console logs, network requests, illegal FEN rejection, Black mate labeling, BYOK settings drawer, and responsive viewports.
 

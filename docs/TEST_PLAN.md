@@ -81,7 +81,20 @@ Dataset compartido (consumible tanto por `pytest` en backend como por `vitest` e
 
 ---
 
-## 4. Criterios de Salida (Quality Gates)
+## 5. Mapeo de Riesgos — Sprint UX, i18n, Dark Mode y Reglas de Tablas (Requisitos 1–9)
+
+| Requisito | Riesgo Crítico | Nivel en Pirámide | Cobertura Planificada |
+|---|---|---|---|
+| **1. Errores API y filtro de modelos** | Fuga de JSON crudo, `OPENAI_API_KEY`/`user_id` o burbuja vacía en error; modelos solo *tool calling* (`scaledown/toolcall:free`) seleccionables. | Unit (Vitest + Rust) + E2E (Playwright) | Tabla `parseProviderError` (`401`/`400 toolcall`/`402`/`429`/`404`/`5xx`/red/JSON corrupto en `es`/`en`), filtro `isCompatibleChatModel`, E2E error `401` sin burbuja vacía. |
+| **2. Contexto real + prompt conciso** | Stale closure enviando FEN viejo; fuga de datos Stockfish en modo `AI`; modelo ignorando `system` prompt. | Unit (`coachContext.test.js`) + E2E | Verifica `FEN` exacto, turno, SAN, estado, idioma activo, pie `[Board FEN: ... \| Turn: ... \| Mode: ... \| Lang: ...]`, separación `Hybrid` vs `AI`. |
+| **3. Best Move / flecha congelados** | Banner o flecha de posición anterior visibles tras mover o cambiar a `AI`; respuesta tardía sobrescribiendo tablero actual. | Unit (`concurrency.test.js`) + E2E | Invalidation síncrona en jugada/FEN/`Clear`, descarte por `requestId` + `FEN`, envío de `stop` y limpieza al cambiar a `AI`. |
+| **4. Visibilidad Best Move por lado** | Mostrar flecha en el turno prohibido o perder preferencia tras recargar. | Unit (`shouldShowBestMove`) + E2E | Matriz `both`/`white`/`black`/`off` × `w`/`b` + recarga de página validando `localStorage`. |
+| **5. Botón unificado `Analyze`/`Stop` + `Auto-analyze`** | Doble botón redundante o motor corriendo en modo `AI`. | Unit + E2E | Toggle `Auto-analyze` persistido, transición `Analyze` → `Stop` → `Stopped`, oculto/deshabilitado en `AI`. |
+| **6. Eliminación `OCR Upload` / `Export PGN`** | Código muerto o botones residuales en la barra de acciones. | Lint + E2E | Eliminación de `UploadImage.jsx` e imports muertos; E2E confirma ausencia de ambos botones y presencia de `Clear` + orientación. |
+| **7. Dark Mode** | Contraste ilegible o pérdida de tema al recargar. | Unit (`useTheme`) + E2E + Playwright MCP | Persistencia en `localStorage`, fallback `prefers-color-scheme`, capturas claro/oscuro. |
+| **8. i18n (`EN` / `ES`)** | Textos mezclados o idioma del coach desincronizado. | Unit (`translations` + `parseProviderError`) + E2E + MCP | Selector `EN / ES` persistido, traducción completa de UI/errores/tablas e idioma en payload del coach. |
+| **9. Fin de partida y tablas** | Permitir jugadas tras ahogado/material insuficiente o dejar Stockfish corriendo. | Golden Dataset (21 posiciones) + Rust + Vitest + E2E | `stalemate`, `K vs K`, `K+B vs K`, `K+N vs K`, `K+B vs K+B` mismo color (tablas) vs distinto color (NO tablas), regla 50 jugadas, triple repetición, bloqueo de tablero y detención de Stockfish. |
+
 
 1. **Lint + Format:** 0 errores (`eslint` en frontend, `ruff` en backend).
 2. **Unit + Golden + Integration:** 100% pasando en `pytest` y `vitest`.
