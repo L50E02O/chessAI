@@ -103,6 +103,7 @@ test_*.jpg
 
 # Coverage
 htmlcov/
+coverage/
 .coverage
 .coverage.*
 
@@ -117,11 +118,21 @@ Pipfile.lock
 
 # Project specific
 captures/
-chess-vision-fast/backend/app/bin/
+chessAI/backend/bin/
+chessAI/backend/target/
+.playwright-mcp/
+playwright-report/
+test-results/
 *.png
 *.jpg
-!examples/*.jpg
-!chess-vision-fast/backend/app/assets/pieces/*.png
+!chessAI/examples/*.jpg
+!chessAI/backend/assets/pieces/*.png
+!docs/screenshots/**/*.png
+
+# Local agent / workflow metadata (not part of project)
+.superpowers/
+/docs/superpowers/
+.agents/
 
 # Git worktrees
 .worktrees/

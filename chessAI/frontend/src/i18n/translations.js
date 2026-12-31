@@ -1,0 +1,403 @@
+export const SUPPORTED_LOCALES = ['en', 'es']
+
+export const translations = {
+  en: {
+    brand: 'ChessAI',
+    nav: {
+      engine: 'Stockfish',
+      importFenPgn: 'Import FEN / PGN',
+      settings: 'Settings',
+      language: 'Language',
+    },
+    header: {
+      title: 'ChessAI',
+      engineBadge: 'Stockfish',
+      toggleTheme: 'Toggle theme',
+      switchLanguage: 'Switch language',
+    },
+    modes: {
+      label: 'Analysis mode',
+      stockfish: 'Stockfish',
+      ai: 'AI',
+      hybrid: 'Hybrid',
+      stockfishDesc: 'Pure engine analysis',
+      aiDesc: 'Conversational AI coach',
+      hybridDesc: 'Stockfish + AI coach',
+    },
+    status: {
+      ready: 'Ready',
+      analyzing: 'Analyzing',
+      analyzingDepth: 'Analyzing (depth {{depth}})...',
+      stopped: 'Stopped',
+      error: 'Error',
+    },
+    buttons: {
+      analyze: 'Analyze',
+      stop: 'Stop',
+      clear: 'Clear',
+      flip: 'Flip',
+      send: 'Send',
+      clearChat: 'Clear chat',
+      configure: 'Configure',
+      importFenPgn: 'Import FEN / PGN',
+      settings: 'Settings',
+      copy: 'Copy',
+      copied: 'Copied',
+      done: 'Done',
+      cancel: 'Cancel',
+      loadPosition: 'Load Position',
+      apply: 'Apply',
+      exportPgn: 'Export PGN',
+      dismiss: 'Dismiss',
+      clearKey: 'Clear Key',
+      firstMove: 'First move',
+      prevMove: 'Previous move',
+      nextMove: 'Next move',
+      lastMove: 'Last move',
+    },
+    sides: {
+      white: 'White',
+      black: 'Black',
+      equal: 'Equal',
+      sideToMove: 'Side to move',
+    },
+    orientation: {
+      label: 'Board Orientation',
+      auto: 'Auto',
+      front: 'White bottom',
+      back: 'Black bottom',
+    },
+    settings: {
+      title: 'Advanced Settings',
+      subtitle: 'Configure Stockfish depth, guidance, and BYOK AI providers',
+      close: 'Close settings drawer',
+      bestMoveGuidance: 'Best Move Guidance',
+      guidance: {
+        both: 'Both sides',
+        white: 'White only',
+        black: 'Black only',
+        off: 'Off',
+      },
+      autoAnalyze: 'Auto-analyze',
+      autoAnalyzeDesc: 'Automatically run Stockfish after each move or position change',
+      theme: 'Theme',
+      themeLight: 'Light',
+      themeDark: 'Dark',
+      aiCoachProvider: 'AI Coach Provider (BYOK)',
+      provider: 'Provider',
+      apiKey: 'API Key',
+      optional: '(optional)',
+      optionalOverride: '(optional override)',
+      show: 'Show',
+      hide: 'Hide',
+      baseUrl: 'Base URL',
+      model: 'Model',
+      fetchModels: 'Fetch Models',
+      fetching: 'Fetching...',
+      refresh: 'Refresh',
+      refreshModels: 'Refresh Models',
+      manualModelId: 'Manual Model ID',
+      manualModelHint: 'Manual Model ID (overrides selection)',
+      manualModelPlaceholder: 'e.g. gpt-4o-mini or llama3.2',
+      stockfishDepth: 'Stockfish Search Depth',
+      depthLabel: 'Depth {{depth}}',
+      fast: 'Fast (8)',
+      deep: 'Deep (22)',
+      aiTemperature: 'AI Temperature',
+      precise: 'Precise (0.0)',
+      balanced: 'Balanced (0.3)',
+      creative: 'Creative (1.0)',
+      byokOptInLabel: 'Remember API key in this browser (localStorage)',
+      byokOptInWarning:
+        'Warning: Stored in browser localStorage. Only enable on a trusted personal device. By default keys stay in memory only and are cleared when you close the tab.',
+      byokMemoryNote:
+        'Unchecked by default: your API key is kept only in memory for this tab session and cleared on reload.',
+      incompatibleModelWarning:
+        'The selected model does not support standard text chat. Please choose another model.',
+      noModelsLoaded: 'No models loaded yet. Click Fetch Models or enter a Manual Model ID.',
+    },
+    panels: {
+      stockfishEval: 'Stockfish Evaluation',
+      stockfishSummary: 'Stockfish Summary',
+      stockfishEmpty: 'Click Analyze or make a move to view top Stockfish lines.',
+      moveLog: 'Move Log (PGN)',
+      noMoves: 'No moves recorded yet',
+      ply: 'Ply',
+      fenLabel: 'FEN',
+    },
+    chat: {
+      title: 'AI Coach',
+      hybridTitle: 'Hybrid Coach (Stockfish + AI)',
+      placeholder: 'Ask about this position...',
+      configureFirst: 'Configure API key in Settings first...',
+      askCoach: 'Ask ChessAI Coach',
+      empty: 'Ask about plans, tactics, or candidate moves for the current board position.',
+      configurePrompt: 'Configure your {{provider}} API key to start coaching',
+      configureDesc: 'Your key stays in memory by default (BYOK) and is never stored unless you opt in.',
+      openSettings: 'Open Settings',
+      thinking: 'Thinking...',
+      legal: 'Legal:',
+      illegalWarning: 'Illegal move suggested by AI:',
+      verifyBeforePlaying: '— verify on the board before playing.',
+      quickPrompt1: 'Explain the key plan in this position',
+      quickPrompt2: 'What are the main tactical threats?',
+      quickPrompt3: 'Compare the top candidate moves',
+    },
+    import: {
+      title: 'Import FEN or PGN',
+      close: 'Close import dialog',
+      fenPgnLabel: 'FEN / PGN string:',
+      placeholder: 'e.g. rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1',
+      hint: 'Supports standard FEN positions and full PGN games.',
+      presetsLabel: 'Or choose a preset position:',
+      presetAfterE4: 'After 1. e4',
+      presetStart: 'Starting Position',
+      presetSicilian: 'Sicilian Defense',
+      presetQueensGambit: "Queen's Gambit",
+    },
+    board: {
+      label: 'Chess board',
+      bestMove: 'Best Move:',
+      choosePromotion: 'Choose promotion piece',
+      promotePrompt: 'Promote pawn to:',
+      promoteTo: 'Promote to {{piece}}',
+      evalLabel: 'Position evaluation',
+    },
+    gameOver: {
+      checkmateWhite: 'Checkmate — White wins',
+      checkmateBlack: 'Checkmate — Black wins',
+      stalemate: 'Draw — Stalemate',
+      insufficientMaterial: 'Draw — Insufficient material',
+      threefoldRepetition: 'Draw — Threefold repetition',
+      fiftyMoveRule: 'Draw — 50-move rule',
+      draw: 'Draw',
+    },
+    errors: {
+      invalidApiKey:
+        'The API key is invalid or does not match {{provider}}. Please check your key in Settings.',
+      incompatibleModel:
+        'The selected model does not support standard text chat. Please choose another model.',
+      quotaExhausted:
+        'Your {{provider}} quota or credits are exhausted. Check your billing or switch providers.',
+      rateLimited:
+        'Rate limit reached on {{provider}}. Please wait a few seconds and try again.',
+      modelNotFound:
+        'The selected model is unavailable on {{provider}}. Please refresh the list and choose another.',
+      providerUnavailable:
+        '{{provider}} is temporarily unavailable or the connection failed. Please try again.',
+      generic: 'Could not get a response from the provider.',
+    },
+  },
+  es: {
+    brand: 'ChessAI',
+    nav: {
+      engine: 'Stockfish',
+      importFenPgn: 'Importar FEN / PGN',
+      settings: 'Configuración',
+      language: 'Idioma',
+    },
+    header: {
+      title: 'ChessAI',
+      engineBadge: 'Stockfish',
+      toggleTheme: 'Cambiar tema',
+      switchLanguage: 'Cambiar idioma',
+    },
+    modes: {
+      label: 'Modo de análisis',
+      stockfish: 'Stockfish',
+      ai: 'IA',
+      hybrid: 'Híbrido',
+      stockfishDesc: 'Análisis puro del motor',
+      aiDesc: 'Entrenador IA conversacional',
+      hybridDesc: 'Stockfish + entrenador IA',
+    },
+    status: {
+      ready: 'Listo',
+      analyzing: 'Analizando',
+      analyzingDepth: 'Analizando (profundidad {{depth}})...',
+      stopped: 'Detenido',
+      error: 'Error',
+    },
+    buttons: {
+      analyze: 'Analizar',
+      stop: 'Detener',
+      clear: 'Limpiar',
+      flip: 'Girar',
+      send: 'Enviar',
+      clearChat: 'Limpiar chat',
+      configure: 'Configurar',
+      importFenPgn: 'Importar FEN / PGN',
+      settings: 'Configuración',
+      copy: 'Copiar',
+      copied: 'Copiado',
+      done: 'Listo',
+      cancel: 'Cancelar',
+      loadPosition: 'Cargar posición',
+      apply: 'Aplicar',
+      exportPgn: 'Exportar PGN',
+      dismiss: 'Cerrar',
+      clearKey: 'Borrar clave',
+      firstMove: 'Primera jugada',
+      prevMove: 'Jugada anterior',
+      nextMove: 'Siguiente jugada',
+      lastMove: 'Última jugada',
+    },
+    sides: {
+      white: 'Blancas',
+      black: 'Negras',
+      equal: 'Igualdad',
+      sideToMove: 'Turno',
+    },
+    orientation: {
+      label: 'Orientación del tablero',
+      auto: 'Automática',
+      front: 'Blancas abajo',
+      back: 'Negras abajo',
+    },
+    settings: {
+      title: 'Configuración avanzada',
+      subtitle: 'Configura profundidad de Stockfish, guía y proveedores IA (BYOK)',
+      close: 'Cerrar configuración',
+      bestMoveGuidance: 'Mostrar mejor jugada',
+      guidance: {
+        both: 'Ambos bandos',
+        white: 'Solo blancas',
+        black: 'Solo negras',
+        off: 'Desactivada',
+      },
+      autoAnalyze: 'Análisis automático',
+      autoAnalyzeDesc: 'Ejecutar Stockfish automáticamente tras cada jugada o cambio de posición',
+      theme: 'Tema',
+      themeLight: 'Claro',
+      themeDark: 'Oscuro',
+      aiCoachProvider: 'Proveedor de Entrenador IA (BYOK)',
+      provider: 'Proveedor',
+      apiKey: 'Clave API',
+      optional: '(opcional)',
+      optionalOverride: '(anulación opcional)',
+      show: 'Mostrar',
+      hide: 'Ocultar',
+      baseUrl: 'URL base',
+      model: 'Modelo',
+      fetchModels: 'Obtener modelos',
+      fetching: 'Obteniendo...',
+      refresh: 'Actualizar',
+      refreshModels: 'Actualizar modelos',
+      manualModelId: 'ID de modelo manual',
+      manualModelHint: 'ID de modelo manual (anula la selección)',
+      manualModelPlaceholder: 'ej. gpt-4o-mini o llama3.2',
+      stockfishDepth: 'Profundidad de Stockfish',
+      depthLabel: 'Profundidad {{depth}}',
+      fast: 'Rápido (8)',
+      deep: 'Profundo (22)',
+      aiTemperature: 'Temperatura de IA',
+      precise: 'Preciso (0.0)',
+      balanced: 'Equilibrado (0.3)',
+      creative: 'Creativo (1.0)',
+      byokOptInLabel: 'Recordar clave API en este navegador (localStorage)',
+      byokOptInWarning:
+        'Advertencia: Se guarda en el localStorage del navegador. Actívalo solo en un dispositivo personal de confianza. Por defecto las claves permanecen solo en memoria y se borran al cerrar la pestaña.',
+      byokMemoryNote:
+        'Desmarcado por defecto: tu clave API permanece solo en memoria durante esta sesión y se borra al recargar.',
+      incompatibleModelWarning:
+        'El modelo seleccionado no admite chat de texto estándar. Elige otro modelo.',
+      noModelsLoaded:
+        'Aún no hay modelos cargados. Pulsa Obtener modelos o introduce un ID de modelo manual.',
+    },
+    panels: {
+      stockfishEval: 'Evaluación de Stockfish',
+      stockfishSummary: 'Resumen de Stockfish',
+      stockfishEmpty: 'Pulsa Analizar o haz una jugada para ver las mejores líneas de Stockfish.',
+      moveLog: 'Registro de jugadas (PGN)',
+      noMoves: 'Aún no hay jugadas registradas',
+      ply: 'Media jugada',
+      fenLabel: 'FEN',
+    },
+    chat: {
+      title: 'Entrenador IA',
+      hybridTitle: 'Entrenador Híbrido (Stockfish + IA)',
+      placeholder: 'Pregunta sobre esta posición...',
+      configureFirst: 'Configura primero la clave API en Configuración...',
+      askCoach: 'Preguntar al Entrenador ChessAI',
+      empty: 'Pregunta sobre planes, tácticas o jugadas candidatas para la posición actual.',
+      configurePrompt: 'Configura tu clave API de {{provider}} para empezar',
+      configureDesc: 'Tu clave permanece solo en memoria por defecto (BYOK) y no se guarda a menos que lo actives.',
+      openSettings: 'Abrir Configuración',
+      thinking: 'Pensando...',
+      legal: 'Legales:',
+      illegalWarning: 'Jugada ilegal sugerida por la IA:',
+      verifyBeforePlaying: '— verifica en el tablero antes de jugar.',
+      quickPrompt1: 'Explica el plan principal en esta posición',
+      quickPrompt2: '¿Cuáles son las principales amenazas tácticas?',
+      quickPrompt3: 'Compara las mejores jugadas candidatas',
+    },
+    import: {
+      title: 'Importar FEN o PGN',
+      close: 'Cerrar diálogo de importación',
+      fenPgnLabel: 'Cadena FEN / PGN:',
+      placeholder: 'ej. rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1',
+      hint: 'Admite posiciones FEN estándar y partidas PGN completas.',
+      presetsLabel: 'O elige una posición predefinida:',
+      presetAfterE4: 'Tras 1. e4',
+      presetStart: 'Posición inicial',
+      presetSicilian: 'Defensa Siciliana',
+      presetQueensGambit: 'Gambito de Dama',
+    },
+    board: {
+      label: 'Tablero de ajedrez',
+      bestMove: 'Mejor jugada:',
+      choosePromotion: 'Elegir pieza de coronación',
+      promotePrompt: 'Coronar peón a:',
+      promoteTo: 'Coronar a {{piece}}',
+      evalLabel: 'Evaluación de la posición',
+    },
+    gameOver: {
+      checkmateWhite: 'Jaque mate — Ganan las blancas',
+      checkmateBlack: 'Jaque mate — Ganan las negras',
+      stalemate: 'Tablas — Rey ahogado',
+      insufficientMaterial: 'Tablas — Material insuficiente',
+      threefoldRepetition: 'Tablas — Triple repetición',
+      fiftyMoveRule: 'Tablas — Regla de los 50 movimientos',
+      draw: 'Tablas',
+    },
+    errors: {
+      invalidApiKey:
+        'La clave API no es válida o no corresponde a {{provider}}. Revisa tu clave en Configuración.',
+      incompatibleModel:
+        'El modelo seleccionado no admite chat de texto estándar. Elige otro modelo.',
+      quotaExhausted:
+        'Tu cuota o créditos de {{provider}} se han agotado. Revisa tu facturación o cambia de proveedor.',
+      rateLimited:
+        'Límite de peticiones alcanzado en {{provider}}. Espera unos segundos e inténtalo de nuevo.',
+      modelNotFound:
+        'El modelo seleccionado no está disponible en {{provider}}. Actualiza la lista y elige otro.',
+      providerUnavailable:
+        '{{provider}} no está disponible temporalmente o falló la conexión. Inténtalo de nuevo.',
+      generic: 'No se pudo obtener respuesta del proveedor.',
+    },
+  },
+}
+
+function getNestedValue(obj, path) {
+  if (!obj || !path) return undefined
+  return String(path)
+    .split('.')
+    .reduce((acc, part) => (acc && typeof acc === 'object' ? acc[part] : undefined), obj)
+}
+
+/**
+ * Translate a dot-notation key for the given locale, with optional {{param}} interpolation.
+ */
+export function translate(locale, key, params = {}) {
+  const safeLocale = SUPPORTED_LOCALES.includes(locale) ? locale : 'en'
+  const template =
+    getNestedValue(translations[safeLocale], key) ??
+    getNestedValue(translations.en, key) ??
+    key
+
+  if (typeof template !== 'string') return String(key)
+
+  return template.replace(/\{\{(\w+)\}\}/g, (_match, token) =>
+    params[token] !== undefined && params[token] !== null ? String(params[token]) : ''
+  )
+}

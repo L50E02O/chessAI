@@ -1,0 +1,97 @@
+name: ChessAI CI
+
+on:
+  push:
+    branches: [master, main, "feat/**"]
+  pull_request:
+    branches: [master, main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend-rust:
+    name: Backend (Rust + Stockfish)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: chessAI/backend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Stockfish
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y stockfish
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: chessAI/backend
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run Clippy
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Run Rust unit, Golden Dataset & integration tests
+        env:
+          STOCKFISH_PATH: /usr/games/stockfish
+        run: cargo test -- --nocapture
+
+  frontend-bun:
+    name: Frontend (Bun + Vitest + Playwright E2E)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: chessAI/frontend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.5
+
+      - name: Install dependencies (frozen lockfile)
+        run: bun install --frozen-lockfile
+
+      - name: Lint
+        run: bun run lint
+
+      - name: Unit, Golden Dataset, Concurrency tests & Coverage
+        run: bun run test:coverage
+
+      - name: Build production bundle
+        run: bun run build
+
+      - name: Install Playwright Chromium
+        run: bunx playwright install --with-deps chromium
+
+      - name: Run Playwright E2E tests (mocked contracts, no API keys)
+        run: bun run test:e2e
+
+      - name: Upload Playwright HTML report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: chessAI/frontend/playwright-report/
+          retention-days: 14
+
+      - name: Upload Frontend coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-coverage
+          path: chessAI/frontend/coverage/
+          retention-days: 14

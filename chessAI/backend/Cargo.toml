@@ -1,0 +1,33 @@
+[package]
+name = "chessai-backend"
+version = "0.1.0"
+edition = "2021"
+description = "Pure-Rust backend for ChessAI (Axum + shakmaty + Stockfish UCI + pure-Rust CV + Multi-Provider AI proxy)"
+
+[dependencies]
+axum = { version = "0.8", features = ["multipart"] }
+tokio = { version = "1", features = ["full"] }
+tower = "0.5"
+tower-http = { version = "0.6", features = ["cors", "limit", "trace"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+shakmaty = "0.27"
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream"] }
+image = "0.25"
+base64 = "0.22"
+futures-util = "0.3"
+bytes = "1"
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = "0.3"
+dotenvy = "0.15"
+which = "7"
+
+[target.'cfg(windows)'.dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["native-tls"] }
+
+[target.'cfg(not(windows))'.dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+
+[dev-dependencies]
+http-body-util = "0.1"
